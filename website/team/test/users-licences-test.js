@@ -1,7 +1,7 @@
 // Phase 5: People → Users & licences and email invitations, in the Control centre on riyeser.com/link (the demo).
 //   seat cards per plan (bought, in use, held, free) and tills/PCs counted separately; Add a person by email
 //   (validation, the "sent" page with Copy the link); the invitation then holds a user; Resend / New link / Cancel;
-//   a full plan says so and offers Buy more users (owner only); the accept page (signed out: the banner); phone and
+//   a full plan says so and offers Buy more users (owner only); the accept page (logged out: the banner); phone and
 //   desktop widths with no sideways scroll; light and dark.
 // Build the site (node website/build-combined.mjs), serve website/public on port 8090, then: node users-licences-test.js [folder]
 const { chromium } = require('playwright');
@@ -92,9 +92,9 @@ const out = process.argv[2] || '';
     await shot(pg, 'users-licences-dark-phone');
     await pg.close(); }
 
-  // The accept page, signed out: a link that doesn't work says so plainly (no business named, no email)
+  // The accept page, logged out: a link that doesn't work says so plainly (no business named, no email)
   { const pg = await b.newPage({ viewport: { width: 390, height: 844 } }); pg.on('pageerror', (e) => errs.push(e.message));
-    await check('Signed out with an invitation link: the sign-in page explains it', async () => {
+    await check('Logged out with an invitation link: the log-in page explains it', async () => {
       await pg.route('**/rest/v1/rpc/invite_preview', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'ok', company_name: 'Seat Cafe', display_name: 'Ana', email: 'a•••@example.com' }) }));
       await pg.goto(`${BASE}/link/?invite=abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG`); await pg.waitForSelector('#ginv:not([hidden])', { timeout: 8000 });
       const t = await pg.textContent('#ginv'); assert.ok(t.includes('Seat Cafe') && t.includes('a•••@example.com'), t);

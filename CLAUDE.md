@@ -99,6 +99,27 @@ If a decision here changes, update this file **in the same pull request**.
 - `PORTAL_ON` false brings back the older home; tests of that older home set `window.__RIYESER_OLD_HOME` (apps-on.js does).
   `?demo&billing` gives the demo sample payments. Tests: `website/team/test/portal-test.js`, `apps-off-test.js`.
 
+## riyeser.com/account, "Log in", and one log-in for every app (owner, 9 Dec 2026)
+- **The account page is riyeser.com/account** ("Yes change to /account"): build-combined.mjs serves website/team at
+  `/account/`; full copies stay at `/link/` and `/team/` and forward straight to `/account/` with the query and `#part`.
+  Everything customers read or click says riyeser.com/account (website, account page, Riyeser HQ, emails in
+  team-chat.sql, and the programs on `main`). **Emails come back through `/link/`** (`AUTH_RETURN` in team.js, hq.js),
+  the address Riyeser online's sign-in already allows; it forwards to /account/ with the log-in tokens. Add
+  https://riyeser.com/account/ to Supabase's allowed redirect addresses before pointing emails at it directly.
+- **"Log in" / "Log out"**, not "Sign in" / "Sign out", in everything customers read ("Sign in change to login").
+  Code names (signIn, routes, ids) keep their old names.
+- **One log-in** ("once logged in it goes to My Apps, from there we choose the application to start but we shouldn't need
+  to log in again"): the account page (supabase-js, key `riyeser.team.session`) and Invoices online (/invoices/,
+  `localStore` in riyeser-invoices/web/cloud/backend.mjs) keep ONE Riyeser session, refreshed under the same lock
+  (`lock:riyeser.team.session`). Log in on either and the other is logged in; log out of either and both are. My Apps'
+  **Open** passes `?ws=<business>` so Invoices opens that business straight away.
+- The session is kept only until the browser closes (sessionStorage), unless **Keep me logged in on this device for 30
+  days** is ticked (`riyeser.remember`). Sessions older versions kept for good are forgotten. Tests:
+  `team/test/invoices-online-signin-test.js` (one log-in), `signin-test.js` (kept for the browser session),
+  riyeser-invoices `tests/cloud-signin-store.test.mjs`.
+- Tests that fake Riyeser online route `**/{link,account}/config.js*` (or `{team,account}`): a test that only fakes the
+  old address reaches the real one, since the old address forwards.
+
 ## Prices (pricing v4, 1 Dec 2026): two plans
 | Plan | Founding price* | After | Programs |
 |---|---|---|---|

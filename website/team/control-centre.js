@@ -1,5 +1,5 @@
 // Riyeser Control centre (phase 1): one layout for the business's owner and admins, in Riyeser Central and on
-// riyeser.com/link (website/team). The Windows copy in Riyeser Central was deleted with Central (owner, 9 Dec 2026).
+// riyeser.com/account (website/team). The Windows copy in Riyeser Central was deleted with Central (owner, 9 Dec 2026).
 //
 // It only draws. Each host (central.js, team.js) gives it a plain "model" of what it could read just now and handles
 // the actions; nothing here talks to a server. Parts of the model that are null couldn't be read (no internet, or
@@ -30,7 +30,7 @@
       tabs: [['everyone', 'Everyone'], ['licences', 'Users & licences'], ['codes', 'Invitations & codes'], ['requests', 'Join requests'], ['access', 'Access'], ['groups', 'Groups', true, true]] },
     { id: 'applications', label: 'Applications', icon: 'grid', tabs: [['plan', 'Your plan'], ['thispc', 'On this PC', false, false, 'pc']] },
     { id: 'devices', label: 'Devices', icon: 'pc', tabs: [['pcs', 'PCs', false, false, 'biz'], ['updates', 'Updates'], ['backups', 'Backups'], ['rules', 'Organisation rules', true, true]] },
-    { id: 'security', label: 'Security', icon: 'shield', biz: true, tabs: [['overview', 'Overview'], ['signin', 'Sign-in rules'], ['audit', 'Audit log']] },
+    { id: 'security', label: 'Security', icon: 'shield', biz: true, tabs: [['overview', 'Overview'], ['signin', 'Log-in rules'], ['audit', 'Audit log']] },
     { id: 'monitoring', label: 'Monitoring', icon: 'pulse', tabs: [] },
     { id: 'billing', label: 'Billing', icon: 'card', need: 'online', biz: true, ownerOnly: true, tabs: [] },
     { id: 'settings', label: 'Settings', icon: 'sliders',
@@ -41,7 +41,7 @@
 
   // Everything the old 🔒 Admin pop-up did, and where it is now. `has` is text the new place must show (a test checks).
   const OLD_ADMIN_MAP = [
-    { old: 'overview', label: 'Overview', to: ['overview', ''], what: 'Needs attention, this PC, business, signed in, updates, last backup' },
+    { old: 'overview', label: 'Overview', to: ['overview', ''], what: 'Needs attention, this PC, business, logged in, updates, last backup' },
     { old: 'pcs', label: 'PCs & licences', to: ['devices', 'pcs'], also: [['applications', 'plan']], what: 'Your plan, Plan details / Licence, Check now, the PCs linked to the business' },
     { old: 'people', label: 'People & access', to: ['people', 'everyone'], what: 'Company ID with Copy, people and their roles, join requests waiting' },
     { old: 'updates', label: 'Updates', to: ['devices', 'updates'], what: 'When updates install, work hours, each program\'s version, Check now, Updates channel, Update all' },
@@ -68,7 +68,7 @@
     { id: 'groups', where: 'People', label: 'Groups and departments', phase: 2 },
     { id: 'privileges', where: 'People', label: 'Privileges inside each program', phase: 3 },
     { id: 'access-requests', where: 'People', label: 'Access requests with a second approver', phase: 3 },
-    { id: 'everyone-two-step', where: 'Security', label: 'Everyone (not only owners and admins) must use two-step sign-in, from a date you choose', phase: 2 },
+    { id: 'everyone-two-step', where: 'Security', label: 'Everyone (not only owners and admins) must use two-step log-in, from a date you choose', phase: 2 },
     { id: 'assign-programs', where: 'Applications', label: 'Give a program to a person or group; install by rule', phase: 2 },
     { id: 'org-rules', where: 'Devices', label: 'Organisation rules for updates and backups, with per-PC exceptions', phase: 2 },
     { id: 'pc-backup-status', where: 'Devices', label: 'Backup status of every PC', phase: 2 },
@@ -158,7 +158,7 @@
   const ic = (n, cls = '') => `<svg class="cc-ic ${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${IC[n] || IC.info}</svg>`;
   const tn = (t) => (t ? `is-${t}` : '');
   const pill = (text, tone = '') => `<span class="cc-pl ${tn(tone)}">${tone ? '<i class="cc-dot"></i>' : ''}${esc(text)}</span>`;
-  const JOIN_URL = 'https://riyeser.com/link/?join=';   // a join code as a link (owner, 7 Dec 2026)
+  const JOIN_URL = 'https://riyeser.com/account/?join=';   // a join code as a link (owner, 7 Dec 2026)
   const btn = (label, attrs = '', cls = '') => `<button type="button" class="cc-btn ${cls}" ${attrs}>${label}</button>`;
   const empty = (title, text = '') => `<div class="cc-empty"><b>${esc(title)}</b>${text ? `<span>${esc(text)}</span>` : ''}</div>`;
   const panel = (title, body, { sub = '', right = '', cls = '', id = '' } = {}) => `<section class="cc-panel ${cls}"${id ? ` id="${id}"` : ''}>${title ? `<h2 class="cc-pt"><span>${esc(title)}</span>${sub ? `<small>${esc(sub)}</small>` : ''}${right ? `<span class="cc-ptr">${right}</span>` : ''}</h2>` : ''}${body}</section>`;
@@ -243,7 +243,7 @@
     'api_key.create': 'made an API key', 'api_key.rename': 'renamed an API key', 'api_key.access': 'changed where an API key works', 'api_key.revoke': 'revoked an API key',
     'api_webhook.create': 'added a webhook', 'api_webhook.update': 'changed a webhook', 'api_webhook.rotate': 'made a new webhook secret', 'api_webhook.delete': 'deleted a webhook', 'api_inbox.retry': 'tried a post box item again',
     'support.reported': 'reported an issue to Riyeser', 'support.reopened': 'told Riyeser an issue is still happening', 'support.fixed': 'confirmed an issue is fixed',
-    'two_step.policy': 'changed the sign-in rules', 'two_step.email_code': 'signed in with an emailed code',
+    'two_step.policy': 'changed the log-in rules', 'two_step.email_code': 'logged in with an emailed code',
   };
   /** One history row -> { who, what, about } in plain words. names: user id -> display name. */
   function auditLine(h, names = {}) {
@@ -271,8 +271,8 @@
     const plan = model.plan;
     const on = new Set((model.pcs || []).flatMap((d) => (d.programs || []).map((p) => p.id)).concat(pc ? pc.programs.map((p) => p.id) : []));
     if (plan && APPS_ON) for (const r of plan.rows || []) if (r.tone === 'bad' && on.has((MODS.find((m) => m[0] === r.id) || [])[2])) out.push({ id: `plan-${r.id}`, icon: 'card', tone: 'warn', title: `${r.name}: ${r.text}`, detail: ctx.owner ? '' : 'The owner can pay for it under Billing.', go: ctx.owner ? 'billing' : 'applications:plan', label: ctx.owner ? 'Billing' : 'See plan' });
-    // easier two-step: someone signed in with an emailed code (couldn't use their app). Check it was them.
-    for (const a of ((model.twoStep || {}).alerts || [])) out.push({ id: `ts-${a.id}`, icon: 'shield', tone: 'warn', title: `${a.name || 'Someone'} signed in with an emailed code`, detail: `${ago(a.at, ctx.now)} · check it was them`, go: 'security:overview', label: 'Review' });
+    // easier two-step: someone logged in with an emailed code (couldn't use their app). Check it was them.
+    for (const a of ((model.twoStep || {}).alerts || [])) out.push({ id: `ts-${a.id}`, icon: 'shield', tone: 'warn', title: `${a.name || 'Someone'} logged in with an emailed code`, detail: `${ago(a.at, ctx.now)} · check it was them`, go: 'security:overview', label: 'Review' });
     return out;
   }
   const badges = (model, ctx) => { const n = needsYou(model, ctx); const by = (p) => n.filter((x) => String(x.go).startsWith(p)).length;
@@ -431,8 +431,8 @@
           <td>${p.role === 'member' ? pill('Staff') : pill(accessName(p), 'acc')}</td>${acc ? `<td class="cc-hide-s">${progsCell(p, acc[p.id])}</td>` : ''}${showExt ? `<td class="cc-hide-s">${esc(p.ext || '—')}</td>` : ''}
           <td class="cc-r"><button type="button" class="cc-lnk" data-cc-person="${esc(p.id)}" aria-label="Manage ${esc(p.name)}">Manage</button></td></tr>`).join('') || `<tr><td colspan="7">${empty('Nobody matches', 'Clear the search or the filters.')}</td></tr>`}
       </tbody></table></div>
-      ${acc ? note(model.invites ? '<b>Email an invitation</b> or <b>Make a join code</b> sets up their programs and access first. An invitation link lets them straight in; with a join code, you approve their request under <b>Join requests</b> and they’re in with what the code says. <b>Manage</b> changes anything later, in one place.' : '<b>Add a person</b> makes a one-time join code with their programs and access already set. They type it in Riyeser Central or at riyeser.com/link, and you approve their request under <b>Join requests</b>: they’re in with what the code says. <b>Manage</b> changes anything later, in one place.')
-        : note('Job roles are <b>labels for now</b>: they say what someone’s job is, and the programs don’t check them yet. What works today is <b>Owner</b>, <b>Admin</b> and <b>Staff</b>, and which branches a person is in. Who has two-step sign-in on, person by person, is ' + planned() + '.')}`;
+      ${acc ? note(model.invites ? '<b>Email an invitation</b> or <b>Make a join code</b> sets up their programs and access first. An invitation link lets them straight in; with a join code, you approve their request under <b>Join requests</b> and they’re in with what the code says. <b>Manage</b> changes anything later, in one place.' : '<b>Add a person</b> makes a one-time join code with their programs and access already set. They type it in Riyeser Central or at riyeser.com/account, and you approve their request under <b>Join requests</b>: they’re in with what the code says. <b>Manage</b> changes anything later, in one place.')
+        : note('Job roles are <b>labels for now</b>: they say what someone’s job is, and the programs don’t check them yet. What works today is <b>Owner</b>, <b>Admin</b> and <b>Staff</b>, and which branches a person is in. Who has two-step log-in on, person by person, is ' + planned() + '.')}`;
   }
   const progsCell = (p, a) => (p.role === 'owner' ? 'Everything' : !a || !a.programs ? 'Every program' : a.programs.length ? `<span class="cc-chips-s">${a.programs.slice(0, 5).map((id) => chip((PERSON_PROGS.find((x) => x[0] === id) || [])[2] || id)).join('')}${a.programs.length > 5 ? ` +${a.programs.length - 5}` : ''}</span>` : 'None');
   /** The programs and the "what they can do" grid: the same on Add a person and on a person's page. */
@@ -457,8 +457,8 @@
           <p class="cc-p">${d.emailed ? 'If the email doesn’t arrive, copy the link and send it another way (text or chat).' : 'Send it to them by text or chat.'} It only works for <b>${esc(d.email)}</b>.</p>
           <div class="cc-frow">${btn('Copy the link', `data-cc-act="copy" data-text="${esc(d.link)}"`)}</div>
           ${note('Riyeser never asks for a password in an invitation. Don’t post the link in a public place.', 'shield')}</section>
-        ${panel(`What ${d.name} does`, `<ol class="cc-steps"><li>Open the link${d.emailed ? ' in the email' : ''}.</li><li><b>Sign in</b> with ${esc(d.email)}, or make a free account with it and confirm the email.</li><li>Choose <b>Accept</b>. They’re in, with the programs and access you chose.</li></ol>
-          <p class="cc-p">Then they sign in to <b>Riyeser Central</b> on their PC and see only the programs you chose. Their user is held for them until then, and freed if the invitation runs out or you cancel it.</p>`)}</div>
+        ${panel(`What ${d.name} does`, `<ol class="cc-steps"><li>Open the link${d.emailed ? ' in the email' : ''}.</li><li><b>Log in</b> with ${esc(d.email)}, or make a free account with it and confirm the email.</li><li>Choose <b>Accept</b>. They’re in, with the programs and access you chose.</li></ol>
+          <p class="cc-p">Then they log in to <b>Riyeser Central</b> on their PC and see only the programs you chose. Their user is held for them until then, and freed if the invitation runs out or you cancel it.</p>`)}</div>
         <div class="cc-frow">${btn(`${ic('plus')} Add another person`, 'data-cc-act="person-add"', 's')}<span class="cc-grow"></span>${btn('Done', 'data-cc-act="add-close"')}</div>`; }
     if (f.done) { const d = f.done;
       return `${back}${headHtml(`${d.name}’s join code`, `Give this to ${esc(d.name)}. It works once, until ${esc(day(d.expires))}.`)}
@@ -466,8 +466,8 @@
           <p class="cc-joincode" data-cc-code>${esc(d.code)}</p>
           <div class="cc-frow">${btn('Copy', `data-cc-act="copy" data-text="${esc(d.code)}"`)}${btn('Print', `data-cc-act="code-print" data-code="${esc(d.code)}" data-name="${esc(d.name)}" data-expires="${esc(d.expires)}"`, 's')}</div>
           ${note('Give it to them in person, by text or on paper. Riyeser never asks for a password with a code.', 'shield')}</section>
-        ${panel(`What ${d.name} does with it`, `<ol class="cc-steps"><li><b>Open Riyeser Central</b> on their PC (free from riyeser.com), or go to <b>riyeser.com/link</b> on a phone.</li>
-          <li><b>Sign in</b>, or make a free account with their own email.</li><li>Choose <b>Join</b> (“Join an existing company” in Riyeser Central) and type the code.</li></ol>
+        ${panel(`What ${d.name} does with it`, `<ol class="cc-steps"><li><b>Open Riyeser Central</b> on their PC (free from riyeser.com), or go to <b>riyeser.com/account</b> on a phone.</li>
+          <li><b>Log in</b>, or make a free account with their own email.</li><li>Choose <b>Join</b> (“Join an existing company” in Riyeser Central) and type the code.</li></ol>
           <p class="cc-p">That sends you a request to join: approve it under <b>Join requests</b>, and they’re in with the programs and access you chose. Then you’ll see them under <b>Everyone</b>, and the code under <b>Invitations &amp; codes</b> shows who used it. Declining the request cancels the code.</p>`)}</div>
         <div class="cc-frow">${btn(`${ic('plus')} Add another person`, 'data-cc-act="person-add"', 's')}<span class="cc-grow"></span>${btn('Done', 'data-cc-act="add-close"')}</div>`; }
     const v = f.typed || {};
@@ -476,7 +476,7 @@
         <div class="cc-g2 tight"><label class="cc-f"><span>Their full name <small>(as everyone will see it)</small></span><input name="name" maxlength="60" autocomplete="off" value="${esc(v.name || '')}" placeholder="For example Ana Kioa"></label>
           <label class="cc-f"><span>Job role</span><select name="job">${JOBS.map(([k, l]) => `<option value="${k}"${k === (v.job || 'staff') ? ' selected' : ''}>${l}</option>`).join('')}</select></label></div>
         ${model.seats ? `<fieldset class="cc-fs"><legend>How they get in</legend>
-          <label class="cc-check sm"><input type="radio" name="how" value="email"${v.how === 'code' ? '' : ' checked'}><span><b>Email them an invitation</b><small>They open the link, sign in with that email, and they’re in.</small></span></label>
+          <label class="cc-check sm"><input type="radio" name="how" value="email"${v.how === 'code' ? '' : ' checked'}><span><b>Email them an invitation</b><small>They open the link, log in with that email, and they’re in.</small></span></label>
           <label class="cc-check sm"><input type="radio" name="how" value="code"${v.how === 'code' ? ' checked' : ''}><span><b>Make a join code to give them</b><small>For someone without email: print it or read it out.</small></span></label>
           <label class="cc-f" data-cc-email${v.how === 'code' ? ' style="display:none"' : ''}><span>Their email</span><input name="email" type="email" maxlength="254" autocomplete="off" inputmode="email" value="${esc(v.email || '')}" placeholder="ana@example.com"></label></fieldset>
           ${seatWarn(model, ctx)}` : ''}
@@ -484,7 +484,7 @@
         ${(model.branches || []).length ? `<fieldset class="cc-fs"><legend>Branches</legend>${model.branches.map((b) => `<label class="cc-check sm"><input type="checkbox" name="br" value="${esc(b.id)}"><span>${esc(b.name)}</span></label>`).join('')}</fieldset>` : ''}
         ${accessFields(null, v.job || 'staff')}
         <label class="cc-f cc-ext"><span>Phone extension <small>(optional: only if they use the office phones)</small></span><input name="ext" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="For example 105"></label>
-        ${note('No username or password to make here: when they use the code, they sign in with their own email and choose their own password. Nobody else ever sees it.', 'lock')}
+        ${note('No username or password to make here: when they use the code, they log in with their own email and choose their own password. Nobody else ever sees it.', 'lock')}
         ${f.error ? `<p class="cc-err" role="alert">${esc(f.error)}</p>` : ''}
         <div class="cc-frow">${btn('Cancel', 'data-cc-act="add-close"', 's')}<span class="cc-grow"></span><button class="cc-btn"${f.busy ? ' disabled' : ''}>${f.busy ? 'Working…' : model.seats ? 'Add them' : 'Make their join code'}</button></div></form>`;
   }
@@ -533,7 +533,7 @@
         <td>${c.email ? `<span class="cc-cell">${ic('send')}<span><b>Email invitation</b><small>${esc(c.email)}${c.sent ? ` · sent ${plural(c.sent, 'time')}` : ''}</small></span></span>` : `<code class="cc-mono">${esc(c.code)}</code>`}</td><td class="cc-hide-s">${esc(ago(c.at, ctx.now))}</td><td>${state(c)}${c.usedAt ? `<small class="cc-meta"> ${esc(day(c.usedAt))}</small>` : ''}</td>
         <td class="cc-r">${c.open ? btn('Edit', `data-cc-act="inv-edit" data-id="${esc(c.id)}"`, 's') : ''}${c.email && !c.usedAt && !c.cancelled ? btn('Resend', `data-cc-act="inv-resend" data-id="${esc(c.id)}" data-name="${esc(c.name)}"`, 's') + btn('New link', `data-cc-act="inv-link" data-id="${esc(c.id)}" data-name="${esc(c.name)}"`, 's') : ''}${c.open ? (c.email ? '' : btn('Copy', `data-cc-act="copy" data-text="${esc(c.code)}"`, 's') + btn('Copy link', `data-cc-act="copy" data-what="joinlink" data-text="${esc(JOIN_URL + encodeURIComponent(c.code))}" title="A link that opens Riyeser with this code filled in"`, 's')) + btn('Cancel', `data-cc-act="code-cancel" data-id="${esc(c.id)}" data-name="${esc(c.name)}" data-kind="${c.email ? 'invitation' : 'code'}"`, 's danger') : ''}</td></tr>`).join('')}
       </tbody></table></div>
-      ${list.some((c) => c.open && !c.email) ? note('<b>Where they type a join code:</b> on riyeser.com/link (or in Riyeser Link Chat) choose <b>Have a join code?</b> under Sign in, or in Riyeser Central choose <b>Join an existing company</b>. Or send them the <b>Copy link</b>: it opens with the code filled in. Then you approve them under Join requests.') : ''}
+      ${list.some((c) => c.open && !c.email) ? note('<b>Where they type a join code:</b> on riyeser.com/account (or in Riyeser Link Chat) choose <b>Have a join code?</b> under Log in, or in Riyeser Central choose <b>Join an existing company</b>. Or send them the <b>Copy link</b>: it opens with the code filled in. Then you approve them under Join requests.') : ''}
       ${note('Each invitation or code works once, for 7 days. An email invitation only works for the email it was sent to, after they confirm it. <b>Resend</b> or <b>New link</b> makes a fresh link and the old one stops working. <b>Cancel</b> stops it straight away and frees its user.')}`;
   }
   /** Edit a waiting invitation or join code (owner, 7 Dec 2026: a wrong email or name couldn't be fixed). A new email cancels the
@@ -565,7 +565,7 @@
       <div class="cc-g2">
         <form class="cc-panel cc-form" data-cc-form="person" data-id="${esc(p.id)}"><h2 class="cc-pt"><span>Name, job and access</span></h2>
           <label class="cc-f"><span>Name <small>(as everyone sees it)</small></span><input name="name" maxlength="60" autocomplete="off" value="${esc(p.name)}" data-was="${esc(p.name)}"${owner && !ctx.owner ? ' disabled' : ''}></label>
-          ${p.email ? `<div class="cc-kv"><span>Sign-in email</span><b>${esc(p.email)}</b></div>` : ''}<p class="cc-p cc-meta">${me ? 'To change your sign-in email: Settings → Your details → Change my email.' : 'Their sign-in email belongs to their own Riyeser account: they change it themselves in Settings → Your details → Change my email.'}</p>
+          ${p.email ? `<div class="cc-kv"><span>Log-in email</span><b>${esc(p.email)}</b></div>` : ''}<p class="cc-p cc-meta">${me ? 'To change your log-in email: Settings → Your details → Change my email.' : 'Their log-in email belongs to their own Riyeser account: they change it themselves in Settings → Your details → Change my email.'}</p>
           ${owner ? '<p class="cc-p">The owner can do everything, and can’t be made an admin or staff here.</p>' : `<label class="cc-f"><span>Job role</span><select name="job">${JOBS.map(([k, l]) => `<option value="${k}"${k === p.job ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
           <label class="cc-check"><input type="checkbox" name="admin"${p.role === 'admin' ? ' checked' : ''}${ctx.owner ? '' : ' disabled'}><span><b>Admin</b><small>Can open the Control centre and change people, branches${COMMS_ON ? ', PCs and phones' : ' and PCs'}. Never billing. ${ctx.owner ? 'For the owner’s IT person.' : 'Only the owner can change this.'}</small></span></label>`}
           ${(model.branches || []).length ? `<fieldset class="cc-fs"><legend>Branches</legend>${model.branches.map((b) => `<label class="cc-check sm"><input type="checkbox" name="br" value="${esc(b.id)}"${mine.includes(b.id) ? ' checked' : ''}><span>${esc(b.name)}</span></label>`).join('')}</fieldset>` : ''}
@@ -585,7 +585,7 @@
     const reqs = model.requests || []; const code = (model.business || {}).code;
     // where a request comes from, in plain words, always on top (the owner: "it needs to be very obvious")
     const where = `<section class="cc-panel cc-where"><h2 class="cc-pt"><span>Where join requests come from</span></h2>
-      <ol class="cc-steps"><li>Someone types your <b>Company ID</b>${code ? ` (<code class="cc-mono">${esc(code)}</code>)` : ''}, a branch code or a join code you made in <b>Riyeser Central → Join an existing company</b>, or at <b>riyeser.com/link</b>. Every code asks first: nobody gets in with a code alone.</li>
+      <ol class="cc-steps"><li>Someone types your <b>Company ID</b>${code ? ` (<code class="cc-mono">${esc(code)}</code>)` : ''}, a branch code or a join code you made in <b>Riyeser Central → Join an existing company</b>, or at <b>riyeser.com/account</b>. Every code asks first: nobody gets in with a code alone.</li>
         <li>Their request shows here, with their name, email and note. Nothing is given to them yet.</li>
         <li>You choose their job and branch, then <b>Approve</b> or <b>Decline</b>. After approving, set their programs and access under <b>Everyone → Manage</b>. A request made with a join code (its note says so) is approved with what the code says.</li></ol>
       ${model.invites ? `<p class="cc-p">Quicker: <b>Add a person</b> makes a one-time code with their programs and access already set, so approving it is one click.</p><div class="cc-frow">${btn(`${ic('plus')} Add a person`, 'data-cc-act="person-add"', 's')}${code ? btn('Copy Company ID', 'data-cc-act="invite"', 's') : ''}</div>` : ''}</section>`;
@@ -665,13 +665,13 @@
   }
 
   // ---------------------------------------------------------------- Security
-  // Easier two-step sign-in (owner, 5 Dec 2026): the business's sign-in rules (model.twoStep.policy, from
+  // Easier two-step log-in (owner, 5 Dec 2026): the business's log-in rules (model.twoStep.policy, from
   // two_step_policy_get) and emailed-code sign-ins to check (model.twoStep.alerts). Riyeser's server enforces the rules;
   // only the owner changes them, with a real code from their app and a reason (two_step_policy_set).
   const WINDOW_OPTS = [[0, 'Every time', 'A code every time management is unlocked, on every device.'], [8, '8 hours', 'Recommended. A trusted PC or browser asks again after a working day.'],
     [24, '1 day', 'A trusted PC or browser asks once a day.'], [168, '7 days', 'A trusted PC or browser asks once a week. Only for PCs in a locked office.']];
   const windowLabel = (h) => (WINDOW_OPTS.find((w) => w[0] === Number(h)) || [0, `${h} hours`])[1];
-  /** The sign-in rules form as it stands: { required, window, email, why }. */
+  /** The log-in rules form as it stands: { required, window, email, why }. */
   function readTwoStep(form) {
     const val = (n) => { const x = form.querySelector(`[name="${n}"]:checked`); return x ? x.value : null; };
     return { required: val('required') !== 'false', window: Number(val('window') ?? 8), email: !!(form.querySelector('[name="email"]') || {}).checked, why: String((form.querySelector('[name="why"]') || {}).value || '') };
@@ -681,52 +681,52 @@
     const req = f.required != null ? f.required : p.admins_required; const win = f.window != null ? Number(f.window) : Number(p.code_window_hours); const em = f.email != null ? f.email : p.email_codes;
     const off = !p.can_change || !p.can_change_now;
     const radio = (name, val, cur, title, sub, extra = '') => `<label class="cc-check${String(cur) === String(val) ? ' on' : ''}"><input type="radio" name="${name}" value="${val}"${String(cur) === String(val) ? ' checked' : ''}${off ? ' disabled' : ''}><span><b>${title}</b><small>${sub}</small>${extra}</span></label>`;
-    const warn = `<span class="cc-tswarn" role="note">${ic('info')}<span>Admins without two-step sign-in can manage people, access and settings with just their password. If that password is guessed or stolen, someone else can too. Billing and these rules still need a code.</span></span>`;
+    const warn = `<span class="cc-tswarn" role="note">${ic('info')}<span>Admins without two-step log-in can manage people, access and settings with just their password. If that password is guessed or stolen, someone else can too. Billing and these rules still need a code.</span></span>`;
     return `<form class="cc-panel cc-tsform" data-cc-form="twostep">
       ${!p.can_change ? note('Only the business’s owner can change these. Ask them if something should be different.', 'lock')
         : !p.can_change_now ? `<div class="cc-tsneed">${note('To change these, type a code from your authenticator app first. A trusted device or an emailed code isn’t enough for this.', 'lock')}${btn(`${ic('shield')} Type a code`, 'data-cc-act="twostep-code"', 's')}</div>` : ''}
-      <fieldset class="cc-fs"><legend>Two-step sign-in for owners and admins</legend>
+      <fieldset class="cc-fs"><legend>Two-step log-in for owners and admins</legend>
         ${radio('required', 'true', req ? 'true' : 'false', 'Required (recommended)', 'Owners and admins need a code from their authenticator app (or a trusted device, a backup code or an emailed code) to manage the business.')}
         ${radio('required', 'false', req ? 'true' : 'false', 'Optional', 'Each owner or admin chooses. Once someone turns it on, it’s always needed for them.', req ? '' : warn)}</fieldset>
       <fieldset class="cc-fs"><legend>How often a trusted PC or browser asks for a code</legend>
         <div class="cc-tswin">${WINDOW_OPTS.map(([v, t, sub]) => radio('window', v, win, t, sub)).join('')}</div>
-        <p class="cc-p cc-meta">When someone types a code they can tick “Trust this PC/browser for 30 days”. It then doesn’t ask again until this time has passed since their last code. Anyone can remove their trusted devices in Riyeser Link Chat, under Settings → Sign-in and security.</p></fieldset>
+        <p class="cc-p cc-meta">When someone types a code they can tick “Trust this PC/browser for 30 days”. It then doesn’t ask again until this time has passed since their last code. Anyone can remove their trusted devices in Riyeser Link Chat, under Settings → Login and security.</p></fieldset>
       <fieldset class="cc-fs"><legend>Email codes</legend>
         <label class="cc-check"><input type="checkbox" name="email" value="1"${em ? ' checked' : ''}${off ? ' disabled' : ''}><span><b>Allow “Can’t use your app? Email me a code”</b>
           <small>Only after the password, a few times an hour, and never in the week after a password reset. You and your admins are told each time someone uses one.${p.email_ready ? '' : ' <b>Not available yet:</b> Riyeser hasn’t switched on instant email sending, so nobody sees the option until it has.'}</small></span></label></fieldset>
       <label class="cc-f cc-why"><span>Why are you changing this?</span><input name="why" maxlength="300" placeholder="For example: Tevita has no smartphone" value="${esc(f.why || '')}"${off ? ' disabled' : ''}><small>It goes in the audit log with what changed.</small></label>
       ${f.error ? `<p class="cc-err" role="alert">${esc(f.error)}</p>` : ''}
-      <div class="cc-frow"><button type="submit" class="cc-btn"${off || f.busy ? ' disabled' : ''}>${f.busy ? 'Saving…' : 'Save the sign-in rules'}</button></div>
+      <div class="cc-frow"><button type="submit" class="cc-btn"${off || f.busy ? ' disabled' : ''}>${f.busy ? 'Saving…' : 'Save the log-in rules'}</button></div>
       ${p.updated_at ? `<p class="cc-p cc-meta">Last changed ${esc(ago(p.updated_at, ctx.now))}${p.updated_by ? ` by ${esc(p.updated_by)}` : ''}.</p>` : ''}</form>`;
   }
   function security(model, ctx, state) {
     const mode = modeOf(model, ctx); const tab = ['audit', 'signin'].includes(state.tab) ? state.tab : 'overview';
-    const head = headHtml('Security', 'Who can run the business’s systems, how they sign in, and a record of every change that nobody can alter', ctx.locked === false ? '' : btn(`${ic('lock')} Lock now`, 'data-cc-act="lock"', 's'));
+    const head = headHtml('Security', 'Who can run the business’s systems, how they log in, and a record of every change that nobody can alter', ctx.locked === false ? '' : btn(`${ic('lock')} Lock now`, 'data-cc-act="lock"', 's'));
     const tabs = tabsHtml('security', tab, ctx, mode);
     const names = Object.fromEntries((model.people || []).map((p) => [p.id, p.name]));
     const rows = (list) => list.map((h) => { const l = auditLine(h, names); return `<tr><td>${esc(ago(h.at, ctx.now))}</td><td><b>${esc(l.who)}</b><small class="cc-sub">${esc(l.what)}${l.about ? ` · ${esc(l.about)}` : ''}${l.changed ? ` (${esc(l.changed)})` : ''}</small></td><td>${pill('Recorded', 'ok')}</td></tr>`; }).join('');
     const table = (list) => `<table class="cc-tbl cc-audit"><thead><tr><th>When</th><th>Who and what</th><th>Outcome</th></tr></thead><tbody>${rows(list) || `<tr><td colspan="3">${empty('Nothing yet')}</td></tr>`}</tbody></table>`;
     if (tab === 'audit') return `${head}${tabs}${model.audit ? `<div class="cc-panel cc-tblwrap">${table(model.audit)}</div><p class="cc-p cc-meta">The newest ${model.audit.length} changes. The record is written by Riyeser’s database itself: nobody can edit or delete it. Passwords and private content are never recorded. Refused attempts, old and new values for every change, and export are ${planned()}.</p>` : offlineCard('The audit log', ctx)}`;
     const ts = model.twoStep || {}; const p = ts.policy;
-    if (tab === 'signin') return `${head}${tabs}${p ? signinRulesForm(ts, ctx, state) : ts.off ? `<div class="cc-panel">${empty('Not available yet', 'Riyeser’s server needs its latest update for sign-in rules. Until then, owners and admins always need a code from their app.')}</div>` : offlineCard('The sign-in rules', ctx)}`;
+    if (tab === 'signin') return `${head}${tabs}${p ? signinRulesForm(ts, ctx, state) : ts.off ? `<div class="cc-panel">${empty('Not available yet', 'Riyeser’s server needs its latest update for log-in rules. Until then, owners and admins always need a code from their app.')}</div>` : offlineCard('The log-in rules', ctx)}`;
     const ppl = model.people; const admins = ppl ? ppl.filter((x) => x.role !== 'member') : null;
     const without = p && Array.isArray(p.without) ? p.without : null; const alerts = ts.alerts || [];
     const rule = (ok, title, sub, right) => `<div class="cc-li"><span class="cc-ib ${ok ? 'is-ok' : 'is-warn'}">${ic(ok ? 'check' : 'info')}</span><div class="cc-t"><b>${title}</b><small>${sub}</small></div>${right}</div>`;
-    const rules = p ? `${rule(p.admins_required, 'Two-step sign-in for owners and admins', p.admins_required ? 'Required: checked by Riyeser’s server for every admin change.' : 'Optional: admins without it can manage with just their password.', pill(p.admins_required ? 'Required' : 'Optional', p.admins_required ? 'ok' : 'warn'))}
+    const rules = p ? `${rule(p.admins_required, 'Two-step log-in for owners and admins', p.admins_required ? 'Required: checked by Riyeser’s server for every admin change.' : 'Optional: admins without it can manage with just their password.', pill(p.admins_required ? 'Required' : 'Optional', p.admins_required ? 'ok' : 'warn'))}
         ${rule(true, 'Trusted PCs and browsers', Number(p.code_window_hours) ? `Ask for a code again ${esc(windowLabel(p.code_window_hours).toLowerCase())} after the last one. Trust lasts 30 days.` : 'A code every time, even on a trusted device.', pill(windowLabel(p.code_window_hours), 'ok'))}
         ${rule(true, 'Email codes', !p.email_codes ? 'Turned off for this business.' : p.email_ready ? 'Allowed, after the password. You’re told each time.' : 'Allowed, once Riyeser switches on instant email sending.', pill(!p.email_codes ? 'Off' : p.email_ready ? 'Allowed' : 'Not yet', p.email_codes && p.email_ready ? 'ok' : ''))}
-        ${without ? rule(!without.length, 'Owners and admins with two-step sign-in on', without.length ? `Not yet: ${esc(without.join(', '))}.` : 'All of them.', pill(without.length ? `${without.length} without` : 'Everyone', without.length ? 'warn' : 'ok')) : ''}`
-      : `<div class="cc-li"><span class="cc-ib is-ok">${ic('check')}</span><div class="cc-t"><b>The owner and admins must use two-step sign-in</b><small>Enforced today: the Control centre and every admin change need a code from an authenticator app, checked by Riyeser’s server.</small></div>${pill('On', 'ok')}</div>`;
+        ${without ? rule(!without.length, 'Owners and admins with two-step log-in on', without.length ? `Not yet: ${esc(without.join(', '))}.` : 'All of them.', pill(without.length ? `${without.length} without` : 'Everyone', without.length ? 'warn' : 'ok')) : ''}`
+      : `<div class="cc-li"><span class="cc-ib is-ok">${ic('check')}</span><div class="cc-t"><b>The owner and admins must use two-step log-in</b><small>Enforced today: the Control centre and every admin change need a code from an authenticator app, checked by Riyeser’s server.</small></div>${pill('On', 'ok')}</div>`;
     return `${head}${tabs}
-      ${alerts.length ? panel('Emailed-code sign-ins to check', alerts.map((a) => `<div class="cc-li"><span class="cc-ib is-warn">${ic('shield')}</span><div class="cc-t"><b>${esc(a.name || 'Someone')} signed in with an emailed code</b><small>${esc(ago(a.at, ctx.now))}. They couldn’t use their authenticator app. If it wasn’t them, remove them from the business and ask them to change their password.</small></div>${btn('Seen', `data-cc-act="twostep-seen" data-id="${esc(a.id)}"`, 'sm s')}</div>`).join(''), { id: 'cc-tsalerts' }) : ''}
+      ${alerts.length ? panel('Emailed-code sign-ins to check', alerts.map((a) => `<div class="cc-li"><span class="cc-ib is-warn">${ic('shield')}</span><div class="cc-t"><b>${esc(a.name || 'Someone')} logged in with an emailed code</b><small>${esc(ago(a.at, ctx.now))}. They couldn’t use their authenticator app. If it wasn’t them, remove them from the business and ask them to change their password.</small></div>${btn('Seen', `data-cc-act="twostep-seen" data-id="${esc(a.id)}"`, 'sm s')}</div>`).join(''), { id: 'cc-tsalerts' }) : ''}
       <div class="cc-stats">${stat('users', admins ? admins.length : '—', 'Owner and admins', admins ? `1 owner, ${plural(admins.length - 1, 'admin')}` : 'needs a connection')}
-        ${stat('shield', ctx.locked === false ? 'Off' : ctx.offlineLevel ? 'Offline' : 'On', 'Your two-step sign-in', ctx.locked === false ? 'this PC isn’t linked' : ctx.offlineLevel ? 'checked when you’re online' : 'checked to open this', ctx.locked === false || ctx.offlineLevel ? 'warn' : 'ok')}
+        ${stat('shield', ctx.locked === false ? 'Off' : ctx.offlineLevel ? 'Offline' : 'On', 'Your two-step log-in', ctx.locked === false ? 'this PC isn’t linked' : ctx.offlineLevel ? 'checked when you’re online' : 'checked to open this', ctx.locked === false || ctx.offlineLevel ? 'warn' : 'ok')}
         ${stat('lock', '15 min', 'Idle lock', 'locks by itself')}${stat('clock', model.audit ? model.audit.length : '—', 'Changes recorded', model.audit ? 'cannot be altered' : 'needs a connection', '', 'security:audit')}</div>
       <div class="cc-g2">
-        ${panel('Sign-in rules', `${rules}
+        ${panel('Log-in rules', `${rules}
           <div class="cc-li"><span class="cc-ib is-ok">${ic('check')}</span><div class="cc-t"><b>Only the owner can make or unmake an admin</b><small>And the owner can’t be demoted.</small></div>${pill('On', 'ok')}</div>
-          <div class="cc-li"><span class="cc-ib">${ic('users')}</span><div class="cc-t"><b>Everyone must use two-step sign-in</b><small>Not only owners and admins. From a date you choose, with reminders first.</small></div>${planned()}</div>
-          <div class="cc-frow">${p ? btn(ctx.owner ? 'Change the sign-in rules' : 'See the sign-in rules', 'data-cc-go="security:signin"', 's') : ''}${ctx.host === 'central' ? btn('My sign-in and security', 'data-web="people"', 's') : btn('My sign-in and security', 'data-cc-act="tool" data-tool="security"', 's')}</div>`)}
+          <div class="cc-li"><span class="cc-ib">${ic('users')}</span><div class="cc-t"><b>Everyone must use two-step log-in</b><small>Not only owners and admins. From a date you choose, with reminders first.</small></div>${planned()}</div>
+          <div class="cc-frow">${p ? btn(ctx.owner ? 'Change the log-in rules' : 'See the log-in rules', 'data-cc-go="security:signin"', 's') : ''}${ctx.host === 'central' ? btn('My login and security', 'data-web="people"', 's') : btn('My login and security', 'data-cc-act="tool" data-tool="security"', 's')}</div>`)}
         ${panel('Audit log', model.audit ? table(model.audit.slice(0, 6)) : empty('Needs a connection'), { sub: 'Cannot be edited or deleted', right: model.audit ? go('See all', 'security', 'audit') : '' })}
       </div>
       ${admins ? panel('Owner and admins', `<div class="cc-chips">${admins.map((x, i) => `<span class="cc-cell">${avatar(x.name, i)}<span><b>${esc(x.name)}</b><small>${esc(accessName(x))}${without && without.includes(x.name) ? ' · no two-step yet' : ''}</small></span></span>`).join('')}</div>`) : ''}`;
@@ -773,7 +773,7 @@
           ${pays.slice(0, 12).map((p) => `<tr><td>${esc(day(p.at))}</td><td>${esc(p.ref || '—')}<small class="cc-sub">${esc((p.module_names || []).join(', '))}</small></td><td class="cc-r">${p.amount != null ? money(p.amount) : ''}</td><td>${p.practice ? pill('Test: not charged') : p.status === 'completed' ? pill('Paid', 'ok') : pill('Didn’t go through', 'bad')}</td></tr>`).join('')}</tbody></table></div>` : empty('No payments yet'))
           + (invoices.length ? panel('Bank transfer invoices', `<div class="cc-tblwrap"><table class="cc-tbl"><thead><tr><th>Invoice</th><th>For</th><th class="cc-r">Amount</th><th>Status</th></tr></thead><tbody>${invoices.map((o) => `<tr><td><b>${esc(o.ref)}</b></td><td>${esc(orderWhat(o))}</td><td class="cc-r">${money(o.total)}</td><td>${o.status === 'paid' ? pill('Paid', 'ok') : o.status === 'void' ? pill('Cancelled') : pill(`Due ${day(o.due_date)}`, 'warn')}</td></tr>`).join('')}</tbody></table></div>`) : '')}
       </div>
-      ${note(`You choose everything here. <b>Only the PayPal approval opens your browser</b>${ctx.host === 'central' ? ', then you come back to Riyeser Central' : ''}. Programs keep working offline between payments. Printing a receipt, bank transfer and refunds are on your Riyeser home page at riyeser.com/link for now. Hints about unused seats are ${planned()}.`, 'lock')}`;
+      ${note(`You choose everything here. <b>Only the PayPal approval opens your browser</b>${ctx.host === 'central' ? ', then you come back to Riyeser Central' : ''}. Programs keep working offline between payments. Printing a receipt, bank transfer and refunds are on your Riyeser home page at riyeser.com/account for now. Hints about unused seats are ${planned()}.`, 'lock')}`;
   }
   function billForm(model, ctx, form) {
     const b = model.billing || {}; const q = form.quote; const mods = form.mods || []; const L = (b.modules || {});
@@ -1311,7 +1311,7 @@
       return `<section class="cc-panel cc-lk-card${hq ? ' cc-lk-hq' : ''}" aria-label="${esc(s.name)}">
         <div class="cc-lk-top"><span class="cc-lk-name">${swatch(hq ? 'var(--cc-text)' : colourOf(sh, s.id))}<b>${esc(s.name)}</b><small>${hq ? 'Head office · the number new PCs call first' : esc(KIND_WORDS[s.kind] || s.kind)}</small></span>${admin ? btn('Change', `data-cc-act="site-edit" data-id="${esc(s.id)}"`, 'sm s') : ''}</div>
         <div class="cc-lk-code">${code ? `<code>${esc(code)}</code><span class="cc-lk-acts">${btn('Copy', `data-cc-act="copy" data-text="${esc(code)}" data-what="link"`, 'sm s')}${btn('Show QR', `data-cc-act="link-qr" data-id="${esc(s.id)}"`, 'sm s')}${admin ? btn('Make a new code', `data-cc-act="link-new" data-id="${esc(s.id)}" data-name="${esc(s.name)}"`, 'sm s') : ''}</span>` : '<span class="cc-meta">No link code yet: Riyeser’s server makes one as soon as it has its next update.</span>'}</div>
-        <div class="cc-lk-inv">${btn('Invite a PC', `data-cc-act="link-invite" data-id="${esc(s.id)}" data-name="${esc(s.name)}"`, 'sm')}<small class="cc-meta">A one-time code you email or read out. No sign-in needed on the PC.</small></div>
+        <div class="cc-lk-inv">${btn('Invite a PC', `data-cc-act="link-invite" data-id="${esc(s.id)}" data-name="${esc(s.name)}"`, 'sm')}<small class="cc-meta">A one-time code you email or read out. No log-in needed on the PC.</small></div>
         <div class="cc-lk-pcs">${pcs.map((d) => { const since = sinceOf(d.device_id); const fresh = since && (ctx.now || Date.now()) - new Date(since).getTime() < 864e5;
           return `<div class="cc-lk-pc"><i class="cc-dot ${d.collecting ? 'is-warn' : 'is-ok'}"></i><b>${esc(d.name)}</b><small>${esc(d.collecting ? 'Collecting its key' : pcWord(d, s.kind))}</small><span>${since ? `since ${esc(shortDay(since))}${fresh ? ' · new' : ''}` : ''}</span></div>`; }).join('')
           || `<p class="cc-meta cc-lk-none">No PCs yet. ${hq ? 'Give this code to a new PC: it rings head office, then says which branch it’s for.' : 'A new PC can ring head office, or this code, and ask for this branch.'}</p>`}</div></section>`; };
@@ -1390,7 +1390,7 @@
     document.body.appendChild(fr); const doc = fr.contentDocument; doc.open();
     doc.write(`<!doctype html><html><head><meta charset="utf-8"><title>Link code</title><style>body{font:15px/1.5 system-ui,Segoe UI,sans-serif;margin:40px;color:#1b2433;text-align:center}h1{font-size:22px;margin:0 0 4px}.q{width:240px;margin:24px auto}.q svg{width:100%;height:auto}.c{font:700 30px/1.2 Consolas,monospace;letter-spacing:.08em;margin:10px 0 24px}ol{text-align:left;max-width:460px;margin:0 auto}li{margin:6px 0}small{color:#5d6a82}</style></head><body>
       <h1>${esc(business)} · ${esc(name)}</h1><small>The link code new PCs call</small><div class="q">${svg}</div><div class="c">${esc(code)}</div>
-      <ol><li>On the new PC, open Riyeser POS or Accounting and sign in with your Riyeser account.</li><li>Go to <b>Settings → Link to a shop</b> (Accounting: <b>Setup → Link to a shop</b>) and type this code.</li><li>Say which branch, then <b>Send request</b>. Head office accepts after checking the 4-digit matching number.</li></ol></body></html>`);
+      <ol><li>On the new PC, open Riyeser POS or Accounting and log in with your Riyeser account.</li><li>Go to <b>Settings → Link to a shop</b> (Accounting: <b>Setup → Link to a shop</b>) and type this code.</li><li>Say which branch, then <b>Send request</b>. Head office accepts after checking the 4-digit matching number.</li></ol></body></html>`);
     doc.close(); setTimeout(() => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch { /* printing isn't available here */ } setTimeout(() => fr.remove(), 60000); }, 50);
   }
 
@@ -1777,7 +1777,7 @@
     const doc = fr.contentDocument; doc.open();
     doc.write(`<!doctype html><html><head><meta charset="utf-8"><title>Join code</title><style>body{font:15px/1.5 system-ui,Segoe UI,sans-serif;margin:40px;color:#1b2433}h1{font-size:22px;margin:0 0 6px}.c{font:700 30px/1.2 Consolas,monospace;letter-spacing:.06em;border:2px dashed #94a3b8;border-radius:10px;padding:18px;text-align:center;margin:22px 0}li{margin:6px 0}small{color:#5d6a82}</style></head><body>
       <h1>${esc(name)}, here’s your Riyeser join code</h1><small>It works once${expires ? `, until ${esc(day(expires))}` : ''}.</small><div class="c">${esc(code)}</div>
-      <ol><li>Open <b>Riyeser Central</b> on your PC (free from riyeser.com), or go to <b>riyeser.com/link</b> on your phone.</li><li><b>Sign in</b>, or make a free account with your own email.</li><li>Choose <b>Join</b> (“Join an existing company” in Riyeser Central) and type the code.</li></ol>
+      <ol><li>Open <b>Riyeser Central</b> on your PC (free from riyeser.com), or go to <b>riyeser.com/account</b> on your phone.</li><li><b>Log in</b>, or make a free account with your own email.</li><li>Choose <b>Join</b> (“Join an existing company” in Riyeser Central) and type the code.</li></ol>
       <small>Riyeser never asks for your password with a code. Keep your password to yourself.</small></body></html>`);
     doc.close();
     setTimeout(() => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch { /* printing isn't available here */ } setTimeout(() => fr.remove(), 60000); }, 50);
@@ -1822,14 +1822,14 @@
       try {
         if (h.own && (await h.own(name, data, el, form)) === true) return;
         if (name === 'retry') { await h.reload(); cc.draw(); return; }
-        // easier two-step: the owner's sign-in rules, and "Seen" on an emailed-code sign-in
+        // easier two-step: the owner's log-in rules, and "Seen" on an emailed-code log-in
         if (name === 'twostep-save') {
           const f = st.tsForm = { ...(st.tsForm || {}), ...readTwoStep(form), error: '' };
           const was = ((h.model() || {}).twoStep || {}).policy || {};
           if (f.why.trim().length < 3) { f.error = 'Say why you’re changing it (a few words). It goes in the audit log.'; cc.draw({ keep: true }); return; }
-          if (!f.required && was.admins_required !== false && !(await h.confirm({ title: 'Make two-step sign-in optional for admins?', body: 'Admins who haven’t turned it on could then manage people, access and settings with just their password. If that password is guessed or stolen, someone else could too. Billing and these rules still need a code.', ok: 'Make it optional', cancel: 'Keep it required' }))) return;
+          if (!f.required && was.admins_required !== false && !(await h.confirm({ title: 'Make two-step log-in optional for admins?', body: 'Admins who haven’t turned it on could then manage people, access and settings with just their password. If that password is guessed or stolen, someone else could too. Billing and these rules still need a code.', ok: 'Make it optional', cancel: 'Keep it required' }))) return;
           f.busy = true; cc.draw({ keep: true });
-          try { await h.api.twoStepPolicySave({ required: f.required, window: f.window, email: f.email, why: f.why.trim() }); st.tsForm = null; await done('Saved. The new sign-in rules work straight away.'); }
+          try { await h.api.twoStepPolicySave({ required: f.required, window: f.window, email: f.email, why: f.why.trim() }); st.tsForm = null; await done('Saved. The new log-in rules work straight away.'); }
           catch (e) { f.busy = false; f.error = (e && e.message) || 'Couldn’t save. Try again.'; cc.draw({ keep: true }); }
           return;
         }
@@ -2080,7 +2080,7 @@
       business: { name: 'Sample Trading Co', code: 'RIY-7K3M-Q2', legal_name: 'Sample Trading Co Pty Ltd', tax_number: '12 345 678 901', address: '4 Harbour Street', phone: '(02) 5550 0142', email: 'office@sampletrading.example', country: 'Australia', require_approval: true },
       me: { id: 'u-sam', name: 'Sam Carter', email: 'sam@sampletrading.example', role: 'owner' },
       people, branches, pcs,
-      // easier two-step: the business's sign-in rules and one emailed-code sign-in to check (made up)
+      // easier two-step: the business's log-in rules and one emailed-code log-in to check (made up)
       twoStep: { policy: { admins_required: true, code_window_hours: 8, email_codes: true, email_ready: true, updated_at: t(60 * 24 * 3), updated_by: 'Sam Carter', can_change: true, can_change_now: true, without: [] },
         alerts: full ? [{ id: 9001, at: t(95), user_id: 'u-priya', name: 'Priya Nair', kind: 'email_used' }] : [] },
       access: Object.fromEntries(people.map((p) => [p.id, p.role === 'owner' ? { programs: null, levels: null }

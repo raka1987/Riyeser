@@ -1,9 +1,9 @@
 // Riyeser Link's old address, riyeser.com/team/, still works exactly as before: older Riyeser Team desktop apps and
 // Centrals open it, and invite links and sign-up emails point at it. Against a pretend Supabase.
-//   1. /team/?signup shows the sign-up form, and a sign-up there returns to /team/ (an address Supabase allows today)
+//   1. /team/?signup forwards to /account/?signup, and a sign-up there comes back through /link/ (an address Supabase allows today)
 //   2. /team/?join=CODE asks to join that company
-//   3. a sign-in link from an email (/team/#access_token=...) signs in, and the link's details are cleared from the address
-//   4. /team/config.js, /team/icon.svg and the demo are there; /team/ names /link/ as the main address
+//   3. a log-in link from an email (/team/#access_token=...) signs in, and the link's details are cleared from the address
+//   4. /team/config.js, /team/icon.svg and the demo are there; /team/ names /account/ as the main address
 //   5. inside chat the tab says "(n) Riyeser Link", the form the desktop apps read the unread count from
 // Run: build the site, serve website/public on port 8090, then `node website/team/test/oldaddress-test.js`.
 const { chromium } = require('playwright');
@@ -15,7 +15,7 @@ const BASE = process.env.LINK_BASE || 'http://127.0.0.1:8090';   // LINK_BASE=ht
   const page = async () => {
     const pg = await b.newPage({ viewport: { width: 1200, height: 860 } });
     pg.on('pageerror', (e) => fail('page error: ' + e.message));
-    await pg.route('**/team/config.js*', (r) => r.fulfill({ contentType: 'text/javascript', body: 'window.RIYESER_TEAM={supabaseUrl:"https://fake.supabase.test",supabaseKey:"sb_publishable_test"};' }));
+    await pg.route('**/{team,account}/config.js*', (r) => r.fulfill({ contentType: 'text/javascript', body: 'window.RIYESER_TEAM={supabaseUrl:"https://fake.supabase.test",supabaseKey:"sb_publishable_test"};' }));
     await pg.route('https://fake.supabase.test/**', async (r) => {
       const u = new URL(r.request().url()); const path = u.pathname + u.search;
       const h = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
@@ -40,7 +40,7 @@ const BASE = process.env.LINK_BASE || 'http://127.0.0.1:8090';   // LINK_BASE=ht
   await pg.fill('[name=you]', 'Alex Sample'); await pg.fill('[name=email]', user.email); await pg.fill('[name=password]', 'a-good-password'); await pg.selectOption('[name=country]', 'Fiji'); await pg.check('[name=terms]');
   await pg.click('button[type=submit]'); await pg.waitForSelector('#checkmail');
   console.log('   confirmation email returns to:', signup && signup.redirectTo);
-  if (!signup || signup.redirectTo !== `${BASE}/team/?signup`) fail('a sign-up on /team/ must return to /team/');
+  if (!signup || signup.redirectTo !== `${BASE}/link/?signup`) fail(`a sign-up from an old address must come back through /link/ (which forwards to /account/): ${signup && signup.redirectTo}`);
   await pg.close();
 
   // 2. an invite link to the old address
@@ -51,16 +51,16 @@ const BASE = process.env.LINK_BASE || 'http://127.0.0.1:8090';   // LINK_BASE=ht
   if (!/invited/i.test(joinText)) fail('the join link on /team/ should say you have been invited');
   await pg.close();
 
-  // 3. a sign-in link from an email, with its details after # (Supabase's email links)
+  // 3. a log-in link from an email, with its details after # (Supabase's email links)
   pg = await page();
   const exp = Math.floor(Date.now() / 1000) + 3600;
   await pg.goto(`${BASE}/team/#access_token=x.y.z&expires_at=${exp}&expires_in=3600&refresh_token=r&token_type=bearer&type=signup`);
   // a confirm-your-email link (type=signup) says "Email confirmed" first (F1), then carries on
   await pg.waitForSelector('#confirmed', { timeout: 10000 }); await pg.click('#cgo');
   await pg.waitForSelector('.hco, #txt', { timeout: 10000 });
-  console.log('3. email link on /team/ signed in:', userAsked, '| address now:', await pg.evaluate(() => location.pathname + location.search + location.hash));
+  console.log('3. email link on /team/ logged in:', userAsked, '| address now:', await pg.evaluate(() => location.pathname + location.search + location.hash));
   if (!userAsked) fail('the #access_token link was not used');
-  if (await pg.evaluate(() => location.hash.includes('access_token'))) fail('the sign-in details should be cleared from the address');
+  if (await pg.evaluate(() => location.hash.includes('access_token'))) fail('the log-in details should be cleared from the address');
 
   // 5. inside chat: "(n) Riyeser Link"
   if (await pg.$('#hchat')) await pg.click('#hchat');

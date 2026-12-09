@@ -1,12 +1,12 @@
 /* Riyeser Link Chat (formerly Riyeser Team): chat for a business. Channels, direct messages, live updates and unread counts.
-   Served at riyeser.com/link/ and, unchanged, at its old address riyeser.com/team/ (older desktop apps and links).
+   Served at riyeser.com/account/ and, unchanged, at its old address riyeser.com/team/ (older desktop apps and links).
    Runs on its own Supabase project (config.js, database in team-chat.sql). With ?demo, or before it's
    set up, it runs on sample data in this browser only, so anyone can try it. */
 (() => {
   'use strict';
   // Owner, 9 Dec 2026: "delete all other apps besides Invoices and POS". Riyeser Link Chat's chat, calls, desk phones
   // (Riyeser Link Office), ring groups, the booking page and website connections were deleted from this file (they're
-  // in git history). What's left: signing in and signing up, the customer portal, and the account's own pages.
+  // in git history). What's left: logging in and signing up, the customer portal, and the account's own pages.
   // Owner, 9 Dec 2026: "remove apps, we're going to start fresh, all new". While Riyeser is rebuilt, no programs, plans,
   // downloads or billing are shown on the older home (APPS_ON). window.__RIYESER_APPS_ON is for the tests of those
   // screens only (team/test/apps-on.js), set before the page loads.
@@ -16,7 +16,7 @@
   const params = new URLSearchParams(location.search);
   // A link from one of our account emails (Supabase): #access_token=…&type=signup (confirm your email), type=recovery
   // (reset your password), or #error_code=otp_expired&error_description=… when the link is old or was used already.
-  // Read now: the sign-in library takes these out of the address as it signs in.
+  // Read now: the log-in library takes these out of the address as it signs in.
   const AUTH = (() => { const h = new URLSearchParams(location.hash.replace(/^#/, '')); const type = h.has('access_token') ? (h.get('type') || '') : '';
     return { type, recovery: type === 'recovery', confirmed: ['signup', 'email_change', 'invite'].includes(type),
       error: h.has('access_token') ? '' : (h.get('error_code') || h.get('error') || params.get('error_code') || ''), errorText: h.get('error_description') || params.get('error_description') || '' }; })();
@@ -34,8 +34,23 @@
   const planPrice = (id, founding = true) => PRICE[`plan_${id}${founding ? '_founding' : ''}`];
   const GB = 1073741824;
   const usd = (n) => `US$${n % 1 ? n.toFixed(2) : n}`;
-  // This page's own folder (/link/ or the old /team/), so signing out and the demo stay where they are.
-  const HERE = location.pathname.replace(/[^/]*$/, '') || '/link/';
+  // One log-in for riyeser.com (owner, 9 Dec 2026: "once logged in it goes to My Apps, from there we choose the application
+  // to start but we shouldn't need to log in again"). Invoices online (/invoices/) reads and refreshes this same session.
+  // It's kept only until the browser is closed (sessionStorage), unless "Keep me logged in on this device" was ticked
+  // (riyeser.remember, 30 days at most); then it's in localStorage. A session older copies kept for good is forgotten.
+  const REMEMBER_KEY = 'riyeser.remember';
+  const remembered = () => { try { const r = JSON.parse(localStorage.getItem(REMEMBER_KEY) || 'null'); return !!(r && Number(r.until) > Date.now()); } catch { return false; } };
+  const rememberMe = (on) => { try { if (on) localStorage.setItem(REMEMBER_KEY, JSON.stringify({ until: Date.now() + 30 * 864e5 })); else localStorage.removeItem(REMEMBER_KEY); } catch { /* private mode */ } };
+  const SESSION_STORE = {
+    getItem: (k) => { try { if (!remembered()) { localStorage.removeItem(k); return sessionStorage.getItem(k); } return localStorage.getItem(k) ?? sessionStorage.getItem(k); } catch { return null; } },
+    setItem: (k, v) => { try { if (remembered()) { localStorage.setItem(k, v); sessionStorage.removeItem(k); } else { sessionStorage.setItem(k, v); localStorage.removeItem(k); } } catch { /* private mode */ } },
+    removeItem: (k) => { try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch { /* private mode */ } },
+  };
+  // This page's own folder (/account/; the old /link/ and /team/ forward here), so logging out and the demo stay where they are.
+  const HERE = location.pathname.replace(/[^/]*$/, '') || '/account/';
+  // Emails (confirm, reset password, change email) come back through /link/, the address Riyeser online already allows;
+  // it forwards to /account/ with the query and the log-in tokens.
+  const AUTH_RETURN = location.origin + '/link/';
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   // The Riyeser wordmark (assets/logo-wordmark.svg, the same paths, drawn inline): the letters take the text colour,
   // the swoosh is brand blue (lighter on dark backgrounds, see .wm-sw in the CSS). wordmark(false) when a link around it carries the name.
@@ -49,17 +64,17 @@
   const plainError = (e) => {
     const m = (e && (e.message || e.error_description || e.msg)) || String(e); const code = String((e && (e.code || e.error_code)) || '');
     if (/Invalid login/i.test(m)) return 'That email or password isn\'t right.';
-    if (/Email not confirmed/i.test(m)) return 'Please confirm your email first: open the link we emailed you, then sign in.';
-    if (/already registered/i.test(m)) return 'There\'s already an account with that email. Sign in instead.';
+    if (/Email not confirmed/i.test(m)) return 'Please confirm your email first: open the link we emailed you, then log in.';
+    if (/already registered/i.test(m)) return 'There\'s already an account with that email. Log in instead.';
     if (/Password should be/i.test(m)) return 'Choose a password of at least 8 characters.';
     if (/should be different from the old|same_password/i.test(m + ' ' + code)) return 'That\'s the password you have now. Choose a different one.';
     // Supabase's sender stops after a few emails an hour ("email rate limit exceeded"), or can't send at all
     if (/email rate limit|over_email_send_rate_limit|error sending .*email|email_send|smtp/i.test(m + ' ' + code)) return 'We couldn\'t send the email just now. Try again in a few minutes or contact info@riyeser.com';
     if (/over_request_rate_limit|request rate limit|for security purposes, you can only request/i.test(m + ' ' + code)) return 'Too many tries just now. Wait a minute, then try again.';
-    if (/friendly name .* already exists|mfa_factor_name_conflict/i.test(m + ' ' + code)) return 'Two-step sign-in couldn\'t start just now. Close this box and press Enable two-factor authentication again.';
+    if (/friendly name .* already exists|mfa_factor_name_conflict/i.test(m + ' ' + code)) return 'Two-step log-in couldn\'t start just now. Close this box and press Enable two-factor authentication again.';
     if (/Signups not allowed/i.test(m)) return 'New accounts aren\'t open yet. Ask Riyeser to turn on sign-ups.';
     if (/Invalid TOTP|mfa_verification_failed|expired/i.test(m)) return 'That code isn\'t right. Type the 6 numbers your authenticator app shows now (they change every 30 seconds).';
-    if (/created_by_fkey|JWT|sub claim/i.test(m)) return 'Your sign-in has ended. Sign out, then sign in again.';
+    if (/created_by_fkey|JWT|sub claim/i.test(m)) return 'Your log-in has ended. Log out, then log in again.';
     if (/Failed to fetch|NetworkError/i.test(m)) return 'Can\'t reach Riyeser Link Chat. Check your internet connection and try again.';
     if (/PGRST202|Could not find the function/i.test(m)) return 'This part of Riyeser is still being switched on. Use Get help for now.';
     return m;
@@ -67,7 +82,7 @@
 
   // ------------------------------------------------------------------ the online service (Supabase)
   function onlineBackend() {
-    const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, storageKey: 'riyeser.team.session' } });
+    const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, storageKey: 'riyeser.team.session', storage: SESSION_STORE } });
     const ok = ({ data, error }) => { if (error) throw error; return data; };
     const billingRpc = async (fn, args, users, tills) => {
       const r = await sb.rpc(fn, { ...args, users: users || null, tills: tills || 1 });
@@ -81,7 +96,7 @@
     return {
       demo: false,
       async session() { return ok(await sb.auth.getSession()).session || null; },
-      // The browser can remember a sign-in for an account that was since removed: ask the server, and sign out if it's gone.
+      // The browser can remember a log-in for an account that was since removed: ask the server, and log out if it's gone.
       // (Asked at the same time as the account's businesses, S4.)
       async stillThere() {
         const { error } = await sb.auth.getUser();
@@ -89,9 +104,9 @@
         return true;
       },
       onAuth(fn) { sb.auth.onAuthStateChange((ev, s) => fn(ev, s)); },
-      // A new password: from the reset link, or Change password. Every other sign-in of this account (other devices) ends.
+      // A new password: from the reset link, or Change password. Every other log-in of this account (other devices) ends.
       async setPassword(password) { ok(await sb.auth.updateUser({ password })); await sb.auth.signOut({ scope: 'others' }).catch(() => {}); },
-      // Change password asks for the current one: checked with a separate, throwaway sign-in so this page's own stays as it is.
+      // Change password asks for the current one: checked with a separate, throwaway log-in so this page's own stays as it is.
       async checkPassword(email, password) {
         const c = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'riyeser.pwcheck' } });
         const r = await c.auth.signInWithPassword({ email, password });
@@ -101,20 +116,20 @@
       async signIn(email, password) { return ok(await sb.auth.signInWithPassword({ email, password })); },
       async signUp(email, password, details) {
         // details (name, contact, optional business) are kept with the account and used to set it up after the email is confirmed
-        return ok(await sb.auth.signUp({ email, password, options: { data: details ? { riyeser_signup: details } : {}, emailRedirectTo: location.origin + location.pathname + location.search } }));
+        return ok(await sb.auth.signUp({ email, password, options: { data: details ? { riyeser_signup: details } : {}, emailRedirectTo: AUTH_RETURN + location.search } }));
       },
-      async resetPassword(email) { return ok(await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname })); },
+      async resetPassword(email) { return ok(await sb.auth.resetPasswordForEmail(email, { redirectTo: AUTH_RETURN })); },
       // Customer experience (2 Dec 2026): sign up first, set up after the email is confirmed (one business, exactly once)
-      async resendSignup(email) { return ok(await sb.auth.resend({ type: 'signup', email, options: { emailRedirectTo: location.origin + location.pathname + location.search } })); },   // keeps ?join=CODE
+      async resendSignup(email) { return ok(await sb.auth.resend({ type: 'signup', email, options: { emailRedirectTo: AUTH_RETURN + location.search } })); },   // keeps ?join=CODE
       async publishedPrices() { return ok(await sb.rpc('published_prices')); },
       async provisionSignup() { return ok(await sb.rpc('provision_signup')); },
       async subscription(ws) { return ok(await sb.rpc('my_subscription', { ws })); },
       async products(ws) { return ok(await sb.rpc('my_products', { ws })); },   // "Your products" (programs without Central, 9 Dec 2026)
       async startPlanTrial(ws, plan) { return ok(await sb.rpc('start_plan_trial', { ws, pl: plan })); },
       async emailMeDownload() { return ok(await sb.rpc('email_me_download')); },
-      // S3: a help request without signing in (a ticket; the reply comes by email)
+      // S3: a help request without logging in (a ticket; the reply comes by email)
       async guestTicket(name, email, topic, subject, message) { return ok(await sb.rpc('guest_ticket', { your_name: name, your_email: email, help_topic: topic, help_subject: subject, message })); },
-      async signOut() { if (sub) sb.removeChannel(sub); if (sub2) sb.removeChannel(sub2); await sb.auth.signOut(); },
+      async signOut() { if (sub) sb.removeChannel(sub); if (sub2) sb.removeChannel(sub2); rememberMe(false); await sb.auth.signOut(); },
       async teams(uid) {
         const cols = 'id, name, invite_code, company_code, legal_name, tax_number, address, phone, email, country, require_approval';
         // 'kind' (just me / business) arrived later: still works on a database that hasn't been updated yet
@@ -134,7 +149,7 @@
       async myRequests() { return ok(await sb.rpc('my_join_requests')); },
       async inviteInfo(code) { return soft(sb.rpc('invite_info', { code })); },
       async formerMembers(ws) { return soft(sb.rpc('former_members', { ws })); },
-      // S7: just the number waiting, for owners and admins before two-step sign-in (null: an older database)
+      // S7: just the number waiting, for owners and admins before two-step log-in (null: an older database)
       async requestCount(ws) { return soft(sb.rpc('join_request_count', { ws })); },
       async pendingRequests(ws) {
         const r = ok(await sb.from('join_requests').select('id, display_name, email, branch_id, note, created_at').eq('workspace_id', ws).eq('status', 'pending').order('created_at'));
@@ -153,8 +168,8 @@
       // Edit a waiting invitation or join code; a person's name (owner, 7 Dec 2026)
       async personInviteEdit(f) { return ok(await sb.rpc('person_invite_edit', { invite: f.id, display_name: f.name, email: f.email, job_role: f.job, make_admin: !!f.admin, programs: f.programs })); },
       async setMemberName(ws, person, name) { ok(await sb.rpc('member_set_name', { ws, person, display_name: name })); },
-      // Your own sign-in email: Supabase emails a link to confirm the change
-      async changeEmail(email) { ok(await sb.auth.updateUser({ email }, { emailRedirectTo: location.origin + location.pathname })); },
+      // Your own log-in email: Supabase emails a link to confirm the change
+      async changeEmail(email) { ok(await sb.auth.updateUser({ email }, { emailRedirectTo: AUTH_RETURN })); },
       async usersLicences(ws) { return ok(await sb.rpc('users_licences', { ws })); },
       // multi-shop (Control centre → Shops, People → Access): the server gives each person only their shops, costs only if allowed
       async shopsOverview(ws, from, to) { return ok(await sb.rpc('shops_overview', { ws, day_from: from, day_to: to })); },
@@ -201,7 +216,7 @@
       },
       async unlinkDevice(id) { ok(await sb.from('devices').delete().eq('id', id)); },
       async aal() { return ok(await sb.auth.mfa.getAuthenticatorAssuranceLevel()); },
-      // Two-step sign-in off for customers (owner, 7 Dec 2026; team-chat.sql two_step_required()): false = never ask for a code.
+      // Two-step log-in off for customers (owner, 7 Dec 2026; team-chat.sql two_step_required()): false = never ask for a code.
       // A database from before the switch (or no answer) keeps the old rules.
       async twoStepRequired() { const r = await sb.rpc('two_step_required'); return r.error ? true : r.data !== false; },
       async factors() { const f = ok(await sb.auth.mfa.listFactors()); return (f.totp || []).filter((x) => x.status === 'verified'); },
@@ -221,11 +236,11 @@
       // Management: a fresh code each time (a new challenge and verify on the two-step factor)
       async stepUp(code) {
         const f = ((ok(await sb.auth.mfa.listFactors()).totp) || []).find((x) => x.status === 'verified');
-        if (!f) throw new Error('Enable two-factor authentication first (Settings, Sign-in and security).');
+        if (!f) throw new Error('Enable two-factor authentication first (Settings, Login and security).');
         ok(await sb.auth.mfa.challengeAndVerify({ factorId: f.id, code }));
       },
       async unenrol(factorId) { ok(await sb.auth.mfa.unenroll({ factorId })); },
-      // Easier two-step sign-in (team-chat.sql "Easier two-step"; the emailed code through the two-step-email function)
+      // Easier two-step log-in (team-chat.sql "Easier two-step"; the emailed code through the two-step-email function)
       async tsStatus() { return ok(await sb.rpc('two_step_status')); },
       async tsTrust(token, label) { return ok(await sb.rpc('two_step_trust_device', { token, label })); },
       async tsUseDevice(token) { return ok(await sb.rpc('two_step_use_device', { token })); },
@@ -298,7 +313,7 @@
       async billingCancelInvoice(ws, ref) { ok(await sb.rpc('billing_cancel_invoice', { ws, invoice_ref: ref })); },
       // The paypal Edge Function (supabase/functions/paypal on main). Its status says whether PayPal is set up.
       async paypal(route, body) {
-        // Signed in: always with the person's sign-in, status too (OWNER-PAYOFF: the function shows practice mode only to HQ's owner)
+        // Logged in: always with the person's log-in, status too (OWNER-PAYOFF: the function shows practice mode only to HQ's owner)
         const s = ok(await sb.auth.getSession()).session;
         const r = await fetch(`${CFG.supabaseUrl}/functions/v1/paypal/${route}`, { method: body ? 'POST' : 'GET',
           headers: { apikey: CFG.supabaseKey, ...(s ? { Authorization: `Bearer ${s.access_token}` } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) },
@@ -324,7 +339,7 @@
       ['u-ana', 'Ana Ruiz', 'member', 103, 'bookkeeper']];
     const mfa = { on: true };
     const ago0 = (m) => new Date(Date.now() - m * 60000).toISOString();
-    // easier two-step (made up): Sam's laptop is trusted, 7 backup codes left, and Alex signed in with an emailed code
+    // easier two-step (made up): Sam's laptop is trusted, 7 backup codes left, and Alex logged in with an emailed code
     const demoTs = { via: null, until: null, left: 7, madeAt: ago0(60 * 24 * 12),
       devices: [{ id: 'td-sam-laptop', token: 'demo', label: 'Edge on Windows (office laptop)', created_at: ago0(60 * 24 * 9), expires_at: new Date(Date.now() + 21 * 864e5).toISOString(), last_code_at: ago0(60 * 30), last_used_at: ago0(60 * 26) }],
       recent: [{ kind: 'backup_used', at: ago0(60 * 24 * 5), detail: { left: 7 } }, { kind: 'device_trusted', at: ago0(60 * 24 * 9), detail: {} }, { kind: 'backup_made', at: ago0(60 * 24 * 12), detail: {} }],
@@ -408,7 +423,7 @@
         const sl = demoSeats(); const full = sl.plans.find((p) => p.on && p.assigned + p.reserved >= p.seats && (!f.programs || f.programs.some((x) => planOfProg(x) === p.plan)));
         if (full && f.job !== 'bookkeeper') throw new Error(full.plan === 'invoices' ? `All ${full.seats} Invoices users are taken. Remove someone or cancel a waiting invitation under Team, or switch Invoices off for this person. For more users, contact Riyeser.` : `All ${full.seats} users on your ${full.name} plan are taken. Remove someone or cancel a waiting invitation under Team. For more users, contact Riyeser.`);
         const c = { id: `i-${Date.now()}`, code: 'MAIL', email: e, sent_count: 1, display_name: f.name, job_role: f.job, make_admin: !!f.admin, programs: f.programs, created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 7 * 864e5).toISOString() };
-        demoInv.unshift(c); return { id: c.id, email: e, link: 'https://riyeser.com/link/?invite=demo-link-not-real', emailed: true, expires_at: c.expires_at, display_name: c.display_name }; },
+        demoInv.unshift(c); return { id: c.id, email: e, link: 'https://riyeser.com/account/?invite=demo-link-not-real', emailed: true, expires_at: c.expires_at, display_name: c.display_name }; },
       async personInviteEdit(f) { const c = demoInv.find((x) => x.id === f.id); if (!c) throw new Error('That invitation isn’t waiting any more.');
         if (f.email && c.email && f.email !== c.email) { c.cancelled_at = new Date().toISOString(); const n = { ...c, id: `i-${Date.now()}`, email: f.email, display_name: f.name, job_role: f.job, make_admin: !!f.admin, programs: f.programs, cancelled_at: null, sent_count: 1, created_at: new Date().toISOString() };
           demoInv.unshift(n); return { replaced: true, id: n.id, email: n.email }; }
@@ -416,7 +431,7 @@
       async setMemberName(_w, person, name) { const q = ppl.find((x) => x[0] === person); if (q) q[1] = name; },
       async changeEmail() {},
       async personInviteResend(id, send) { const c = demoInv.find((x) => x.id === id); if (c && send !== false) c.sent_count = (c.sent_count || 0) + 1; if (c) c.expires_at = new Date(Date.now() + 7 * 864e5).toISOString();
-        return { id, link: 'https://riyeser.com/link/?invite=demo-link-not-real', emailed: send !== false, expires_at: c && c.expires_at }; },
+        return { id, link: 'https://riyeser.com/account/?invite=demo-link-not-real', emailed: send !== false, expires_at: c && c.expires_at }; },
       async usersLicences() { return demoSeats(); },
       // multi-shop in the demo: made-up shops, sales and stock (control-centre.js sampleShops), changed in memory only
       // as the person the demo is opened as (?demo&as=u-alex: Alex Nguyen, an area manager at Suva and the kiosk)
@@ -442,10 +457,10 @@
       async factors() { return mfa.on ? [{ id: 'f1', status: 'verified' }] : []; },
       async enrol() { return { id: 'f1', secret: 'JBSWY3DPEHPK3PXP', qr: 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 21 21"><rect width="21" height="21" fill="#fff"/>' + [...Array(120)].map((_, i) => `<rect x="${(i * 7) % 21}" y="${Math.floor(i * 7 / 21) % 21}" width="1" height="1"/>`).join('') + '<rect x="0" y="0" width="7" height="7" fill="none" stroke="#000"/><rect x="14" y="0" width="7" height="7" fill="none" stroke="#000"/><rect x="0" y="14" width="7" height="7" fill="none" stroke="#000"/></svg>') }; },
       async verifyCode(_f, code) { if (!/^\d{6}$/.test(code)) throw new Error('That code isn\'t right. Check the 6 numbers in your authenticator app.'); mfa.on = true; },
-      async stepUp(code) { if (!mfa.on) throw new Error('Enable two-factor authentication first (Settings, Sign-in and security).');
+      async stepUp(code) { if (!mfa.on) throw new Error('Enable two-factor authentication first (Settings, Login and security).');
         if (code !== '123456') throw new Error('That code isn\'t right. In the demo, the code is 123456.'); demoTs.via = null; },
       async unenrol() { mfa.on = false; },
-      // easier two-step in the demo: made-up trusted devices, backup codes and sign-in rules, kept in memory only.
+      // easier two-step in the demo: made-up trusted devices, backup codes and log-in rules, kept in memory only.
       // The app code is 123456, a backup code demo2-codes (any xxxxx-xxxxx works once), the emailed code 246810.
       async tsStatus() {
         const ts = demoTs; const w = ts.policy.code_window_hours;
@@ -479,13 +494,13 @@
       async tsAlerts() { return demoTs.alerts.slice(); },
       async tsAlertSeen(_w, id) { demoTs.alerts = demoTs.alerts.filter((a) => a.id !== id); },
       async tsPolicyGet() { return { ...demoTs.policy, can_change: AS === 'u-me', can_change_now: AS === 'u-me' && mfa.on && !demoTs.via }; },
-      async tsPolicySet(_w, f) { if (AS !== 'u-me') throw new Error('Only the business’s owner can change the sign-in rules.');
-        if (demoTs.via || !mfa.on) throw new Error('To change the sign-in rules, type a code from your authenticator app first.');
+      async tsPolicySet(_w, f) { if (AS !== 'u-me') throw new Error('Only the business’s owner can change the log-in rules.');
+        if (demoTs.via || !mfa.on) throw new Error('To change the log-in rules, type a code from your authenticator app first.');
         if (String(f.why || '').trim().length < 3) throw new Error('Say why you’re changing it (a few words). It goes in the history.');
         const was = { ...demoTs.policy }; Object.assign(demoTs.policy, { admins_required: !!f.required, code_window_hours: Number(f.window), email_codes: !!f.email, updated_at: new Date().toISOString(), updated_by: 'You' });
         dlog('two_step.policy', { admins_required: { was: was.admins_required, now: demoTs.policy.admins_required }, code_window_hours: { was: was.code_window_hours, now: demoTs.policy.code_window_hours }, email_codes: { was: was.email_codes, now: demoTs.policy.email_codes }, why: String(f.why).trim() });
         return this.tsPolicyGet(); },
-      async tsOff() { if ((AS === 'u-me' || AS === 'u-sam') && demoTs.policy.admins_required) throw new Error('Your business needs two-step sign-in for owners and admins, so it stays on. The owner can change that under Security → Sign-in rules.');
+      async tsOff() { if ((AS === 'u-me' || AS === 'u-sam') && demoTs.policy.admins_required) throw new Error('Your business needs two-step log-in for owners and admins, so it stays on. The owner can change that under Security → Log-in rules.');
         mfa.on = false; demoTs.devices = []; demoTs.left = 0; demoTs.via = null; demoTs.recent.unshift({ kind: 'two_step_off', at: new Date().toISOString(), detail: {} }); return { off: true }; },
       async licence() { const d = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
         return { modules: { basic: { status: 'active', active: true, paid_until: d(200), days_left: 200 }, plus: { status: 'trial', active: true, trial_ends: d(10), days_left: 10 },
@@ -551,13 +566,13 @@
   const canMgmt = () => isAdmin() || canShops();
   // Only the owner sees what the business pays (prices, the plan and billing). Admins run the team, not the bill.
   const isOwner = () => !!S.team && S.team.role === 'owner';
-  // Owners and admins need two-step sign-in before their admin powers work (the database checks this too).
+  // Owners and admins need two-step log-in before their admin powers work (the database checks this too).
   const needs2step = () => !S.tsOff && canMgmt() && !(S.aal === 'aal2' || !!S.grant) && !(S.tsPolicy && S.tsPolicy.admins_required === false && S.mfaOn === false);
   const jobName = (j) => (JOBS.find((x) => x[0] === j) || [j, j === 'owner' ? 'Owner' : 'Staff'])[1];
   const nameOf = (uid) => (S.people.find((p) => p.user_id === uid) || {}).display_name || (S.former && S.former[uid] ? `${S.former[uid]} (left)` : 'Someone who left');
-  const demoBar = () => (DEMO ? `<div class="demo-bar"><span class="dbl">This is a demo with sample details</span><span class="dbs">Demo</span>${CONFIGURED ? ` · <a href="${HERE}">Sign in for real</a>` : ''}</div>` : '');
+  const demoBar = () => (DEMO ? `<div class="demo-bar"><span class="dbl">This is a demo with sample details</span><span class="dbs">Demo</span>${CONFIGURED ? ` · <a href="${HERE}">Log in for real</a>` : ''}</div>` : '');
 
-  // ------------------------------------------------------------------ sign in / create account
+  // ------------------------------------------------------------------ log in / create account
   // A password box with an eye to show what was typed, and a Caps Lock warning.
   const pwField = (name, label, auto, hint) => `<label class="f"><span>${label}</span><span class="pwwrap"><input type="password" name="${name}" minlength="8" autocomplete="${auto}" required>
     <button type="button" class="pweye" aria-label="Show password" title="Show password" aria-pressed="false">👁</button></span>
@@ -579,11 +594,11 @@
   const pp = (id, founding) => { const L = LIVE_PRICES && LIVE_PRICES.plans && LIVE_PRICES.plans[id]; return L ? Number(founding ? L.founding : L.list) : planPrice(id, founding); };
   function signupPrice() {
     if (!APPS_ON) return '';   // no programs to try while Riyeser is rebuilt
-    return '<p class="sumfree"><b>Try Riyeser free for 30 days.</b> No card needed. Choose what to try once you\'re signed in.</p>';
+    return '<p class="sumfree"><b>Try Riyeser free for 30 days.</b> No card needed. Choose what to try once you\'re logged in.</p>';
   }
   const pwScore = (pw) => { let n = 0; if (pw.length >= 8) n++; if (pw.length >= 12) n++; if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) n++; if (/\d/.test(pw)) n++; if (/[^A-Za-z0-9]/.test(pw)) n++; return pw.length < 8 ? 0 : Math.min(4, Math.max(1, n - 1)); };
   function gate(mode = 'in', note = '', email = '', keep = {}) {
-    Mgmt.reset(); document.documentElement.classList.remove('oncall');   // signed out: Management locks
+    Mgmt.reset(); document.documentElement.classList.remove('oncall');   // logged out: Management locks
     S.grant = null; S.grantUntil = null; S.ts = null; S.tsPolicy = null;
     const join = params.get('join');
     const joining = !!(join || params.get('invite'));
@@ -591,30 +606,31 @@
     $app.className = 'acct'; document.title = up ? (APPS_ON ? 'Start your free trial · Riyeser' : 'Create your account · Riyeser') : 'Riyeser'; tabIcon(false);
     $app.innerHTML = `<div class="gate"><form class="gcard${up && !joining ? ' gwide' : ''}" id="gf" novalidate>${/Electron/.test(navigator.userAgent) ? '' : '<a class="gback" href="/">← Back to riyeser.com</a>'}
       <div class="glogo">${wordmark()}</div>
-      ${mode !== 'reset' ? `<div class="gtabs" role="tablist"><button type="button" role="tab" data-go="in" class="${mode === 'in' ? 'on' : ''}" aria-selected="${mode === 'in'}">Sign in</button><button type="button" role="tab" data-go="up" class="${up ? 'on' : ''}" aria-selected="${up}">${joining || !APPS_ON ? 'Create account' : 'Start free trial'}</button></div>` : ''}
-      <h1>${up ? (joining || !APPS_ON ? 'Create your Riyeser account' : 'Start your free trial') : mode === 'reset' ? 'Reset your password' : 'Sign in to Riyeser'}</h1>
+      ${mode !== 'reset' ? `<div class="gtabs" role="tablist"><button type="button" role="tab" data-go="in" class="${mode === 'in' ? 'on' : ''}" aria-selected="${mode === 'in'}">Log in</button><button type="button" role="tab" data-go="up" class="${up ? 'on' : ''}" aria-selected="${up}">${joining || !APPS_ON ? 'Create account' : 'Start free trial'}</button></div>` : ''}
+      <h1>${up ? (joining || !APPS_ON ? 'Create your Riyeser account' : 'Start your free trial') : mode === 'reset' ? 'Reset your password' : 'Log in to Riyeser'}</h1>
       ${join || params.get('invite') ? '<div class="ok ginv" id="ginv" hidden></div>' : ''}
       <p>${join ? 'You\'ve been invited to a business on Riyeser. ' : ''}${up ? (joining ? 'Free. One account for every Riyeser program.' : (APPS_ON ? 'One account for you, your business and every Riyeser program.' : 'One account for you and your business.')) : mode === 'reset' ? 'We\'ll email you a link to choose a new password.' : APPS_ON ? 'One account for you, your business and all your Riyeser programs.' : 'One account for you and your business.'}</p>
       ${note}
-      ${mode === 'in' && params.has('help') ? '<div class="ok ghelp"><b>Need help?</b> You don\'t have to sign in. <button type="button" class="linkbtn" id="gcontact1">Send us a message</button> and we\'ll reply by email.</div>' : ''}
+      ${mode === 'in' && params.has('help') ? '<div class="ok ghelp"><b>Need help?</b> You don\'t have to log in. <button type="button" class="linkbtn" id="gcontact1">Send us a message</button> and we\'ll reply by email.</div>' : ''}
       ${up ? `<label class="f"><span>Full name</span><input name="you" required maxlength="60" autocomplete="name" value="${esc(keep.you || '')}"></label>` : ''}
       <label class="f"><span>Email address</span><input type="email" name="email" autocomplete="username" required value="${esc(email)}"></label>
       ${mode !== 'reset' ? pwField('password', 'Password', up ? 'new-password' : 'current-password', up ? 'At least 8 characters. A longer one is stronger.' : '') : ''}
+      ${mode === 'in' ? '<label class="check keep"><input type="checkbox" name="remember"><span>Keep me logged in on this device for 30 days</span></label><p class="muted small keepnote">Leave this off on a shared computer: you’ll be logged out when the browser closes.</p>' : ''}
       ${up ? '<div class="pwmeter" id="pwmeter" aria-live="polite"><i></i><i></i><i></i><i></i><span></span></div>' : ''}
       ${up ? `<label class="f"><span>Country</span><select name="country" required autocomplete="country-name">${countryOptions(keep.country || guessCountry())}</select></label>` : ''}
       ${up ? `<label class="check terms"><input type="checkbox" name="terms" required${keep.terms ? ' checked' : ''}><span>I agree to the <a href="/terms.html" target="_blank" rel="noopener">terms of use</a> and <a href="/trust.html" target="_blank" rel="noopener">privacy policy</a>.</span></label>` : ''}
       <div id="gerr"></div>
       ${up && !joining ? `<div class="gsum" id="gsum">${signupPrice()}</div>` : ''}
-      <button class="btn p w" type="submit">${up ? (joining ? 'Create my account' : 'Create my free account') : mode === 'reset' ? 'Send the link' : 'Sign in'}</button>
+      <button class="btn p w" type="submit">${up ? (joining ? 'Create my account' : 'Create my free account') : mode === 'reset' ? 'Send the link' : 'Log in'}</button>
       ${up ? `<button type="button" class="btn w gcancel" id="gcancel">Cancel</button>` : ''}
       ${mode !== 'reset' && !join && !params.get('invite') ? `<div class="alt gjoin"><button type="button" class="linkbtn" id="gjoinbtn">Have a join code from a business?</button></div>
       <div class="gjoinbox" id="gjoinbox" hidden><label class="f"><span>Their join code</span><input id="gjoincode" maxlength="20" autocapitalize="characters" placeholder="JOIN-… or RIY-…"></label>
-        <p class="fhint">A personal join code (like JOIN-T8VA-2QHK), a Company ID (like RIY-7K3M-Q2) or a branch code. Sign in or create a free account, then the business approves you.</p>
+        <p class="fhint">A personal join code (like JOIN-T8VA-2QHK), a Company ID (like RIY-7K3M-Q2) or a branch code. Log in or create a free account, then the business approves you.</p>
         <button type="button" class="btn w" id="gjoingo">Use this code</button></div>` : ''}
       <div class="alt">${mode === 'in' ? `<button type="button" class="linkbtn" data-go="reset">Forgot password?</button></div>
       <div class="or">New to Riyeser?</div><button type="button" class="btn w" data-go="up">${APPS_ON ? 'Start your free trial' : 'Create an account'}</button><div class="alt" hidden>`
-        : `Already registered? <button type="button" class="linkbtn" data-go="in">Sign in</button>`}</div>
-      <div class="alt gcontact">Can't sign in, or no account? <button type="button" class="linkbtn" id="gcontact">Contact Riyeser support</button></div></form></div>`;
+        : `Already registered? <button type="button" class="linkbtn" data-go="in">Log in</button>`}</div>
+      <div class="alt gcontact">Can't log in, or no account? <button type="button" class="linkbtn" id="gcontact">Contact Riyeser support</button></div></form></div>`;
     $app.querySelectorAll('[data-go]').forEach((b) => b.onclick = () => gate(b.dataset.go));
     // "Have a join code?" (owner, 7 Dec 2026): the code goes in the address (?join=CODE), so it survives the confirmation email
     const gjb = $app.querySelector('#gjoinbtn'); if (gjb) gjb.onclick = () => { $app.querySelector('#gjoinbox').hidden = false; gjb.parentElement.hidden = true; $app.querySelector('#gjoincode').focus(); };
@@ -627,13 +643,13 @@
     const pw = $app.querySelector('[name=password]'); const meter = $app.querySelector('#pwmeter');
     if (pw && meter) pw.addEventListener('input', () => { const n = pwScore(pw.value); meter.dataset.n = String(n);
       meter.querySelector('span').textContent = !pw.value ? '' : ['Too short', 'Weak', 'OK', 'Good', 'Strong'][n]; });
-    // S8: "Join {business} on Riyeser" on the invite link (the name only; nothing else before you sign in)
+    // S8: "Join {business} on Riyeser" on the invite link (the name only; nothing else before you log in)
     if (params.get('invite') && !DEMO) api.invitePreview(params.get('invite')).then((r) => { const el = $app.querySelector('#ginv'); if (!el || !r) return;
-      el.innerHTML = r.status === 'ok' ? `<b>${esc(r.company_name)} invited you to Riyeser</b><br>Sign in, or create a free account, with <b>${esc(r.email)}</b>. Then choose Accept.`
+      el.innerHTML = r.status === 'ok' ? `<b>${esc(r.company_name)} invited you to Riyeser</b><br>Log in, or create a free account, with <b>${esc(r.email)}</b>. Then choose Accept.`
         : '<b>This invitation isn’t working</b><br>It may have been used, cancelled, replaced by a newer email, or be more than 7 days old. Ask for a new one.';
       el.className = r.status === 'ok' ? 'ok ginv' : 'warn ginv'; el.hidden = false; }).catch(() => {});
-    if (join) inviteName(join).then((n) => { const el = $app.querySelector('#ginv'); if (n && el) { el.innerHTML = `<b>Join ${esc(n)} on Riyeser</b><br>Create a free account (or sign in), then ask to join. They'll approve you.`; el.hidden = false; } });
-    // Cancel: back to riyeser.com (in the Windows app, back to Sign in)
+    if (join) inviteName(join).then((n) => { const el = $app.querySelector('#ginv'); if (n && el) { el.innerHTML = `<b>Join ${esc(n)} on Riyeser</b><br>Create a free account (or log in), then ask to join. They'll approve you.`; el.hidden = false; } });
+    // Cancel: back to riyeser.com (in the Windows app, back to Log in)
     const cx = $app.querySelector('#gcancel'); if (cx) cx.onclick = () => (/Electron/.test(navigator.userAgent) ? gate('in') : location.assign('/'));
     $app.querySelector('#gf').onsubmit = async (e) => {
       e.preventDefault(); const f = new FormData(e.target); const btn = e.target.querySelector('button[type=submit]');
@@ -655,15 +671,15 @@
           const r = await api.signUp(g('email'), f.get('password'), details);
           // an email that already has an account: Supabase answers without an error, but with no identities
           if (r && r.user && Array.isArray(r.user.identities) && r.user.identities.length === 0) {
-            return gate('in', '<div class="warn">That email already has a Riyeser account. Sign in below, or choose <b>Forgot password?</b> to set a new one.</div>', g('email'));
+            return gate('in', '<div class="warn">That email already has a Riyeser account. Log in below, or choose <b>Forgot password?</b> to set a new one.</div>', g('email'));
           }
           if (!r.session) return checkEmail(g('email'));
-        } else await api.signIn(f.get('email'), f.get('password'));
+        } else { rememberMe(!!f.get('remember')); await api.signIn(f.get('email'), f.get('password')); }
         await start();
       } catch (err) { btn.disabled = false; gate(mode, `<div class="err">${esc(plainError(err))}</div>`, String(f.get('email') || ''), { you: g('you'), country: g('country'), terms: !!f.get('terms') }); }
     };
   }
-  // After signing up: "Check your email", with Resend (once a minute; Supabase limits it too) and the way back to sign in.
+  // After signing up: "Check your email", with Resend (once a minute; Supabase limits it too) and the way back to log in.
   function checkEmail(email, note = '') {
     $app.className = 'acct'; document.title = 'Confirm your email · Riyeser'; tabIcon(false);
     $app.innerHTML = `<div class="gate"><div class="gcard" id="checkmail">
@@ -671,7 +687,7 @@
       <h1>Confirm your email</h1><p>We've sent a link to <b>${esc(email)}</b>. Open it to confirm your email, and your account is ready straight away. Then choose what to try.</p>${note}
       <p class="fhint">Nothing there after a few minutes? Check your junk or spam folder.</p>
       <button class="btn w" id="cmresend">Send the email again</button>
-      <div class="alt">Wrong email? <button type="button" class="linkbtn" id="cmback">Start again</button> · <button type="button" class="linkbtn" id="cmin">Sign in</button></div></div></div>`;
+      <div class="alt">Wrong email? <button type="button" class="linkbtn" id="cmback">Start again</button> · <button type="button" class="linkbtn" id="cmin">Log in</button></div></div></div>`;
     $app.querySelector('#cmback').onclick = () => gate('up');
     $app.querySelector('#cmin').onclick = () => gate('in', '', email);
     const b = $app.querySelector('#cmresend');
@@ -695,23 +711,23 @@
     $app.querySelector('#pfhelp').onclick = () => contactForm('', { subject: `Account set-up (${ref})`, email: (S.user && S.user.email) || '' });
   }
 
-  // ---------------- S3: help without signing in (the sign-in page, ?help when signed out, and riyeser.com/link/?contact)
+  // ---------------- S3: help without logging in (the log-in page, ?help when logged out, and riyeser.com/account/?contact)
   function contactForm(note = '', v = {}) {
     $app.className = 'acct'; document.title = 'Contact Riyeser support'; tabIcon(false);
     const val = (k) => esc(v[k] || '');
     $app.innerHTML = `<div class="gate"><form class="gcard" id="ctf" novalidate>
       <div class="glogo">${wordmark()}</div>
-      <h1>Contact Riyeser support</h1><p>No account or sign-in needed. We reply by email, usually within one business day.</p>${note}
+      <h1>Contact Riyeser support</h1><p>No account or log-in needed. We reply by email, usually within one business day.</p>${note}
       <label class="f"><span>Your name</span><input name="name" maxlength="80" autocomplete="name" value="${val('name')}"></label>
       <label class="f"><span>Your email</span><input name="email" type="email" maxlength="254" autocomplete="email" value="${val('email')}"></label>
-      <label class="f"><span>What's it about?</span><select name="topic">${[['signin', 'Signing in or my account'], ['billing', 'Paying or my plan'], ['program', 'A Riyeser program'], ['other', 'Something else']]
+      <label class="f"><span>What's it about?</span><select name="topic">${[['signin', 'Logging in or my account'], ['billing', 'Paying or my plan'], ['program', 'A Riyeser program'], ['other', 'Something else']]
         .map(([k, l]) => `<option value="${k}"${(v.topic || 'signin') === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
       <label class="f"><span>Subject</span><input name="subject" maxlength="150" value="${val('subject')}"></label>
       <label class="f"><span>Your message</span><textarea name="message" rows="5" maxlength="5000">${val('message')}</textarea></label>
       <label class="hp" aria-hidden="true">Leave this empty <input name="website" tabindex="-1" autocomplete="off"></label>
       <p class="fhint">Please don't send passwords or bank details.</p>
       <button class="btn p w" type="submit">Send</button>
-      <div class="alt"><button type="button" class="linkbtn" id="ctback">Back to sign in</button></div></form></div>`;
+      <div class="alt"><button type="button" class="linkbtn" id="ctback">Back to log in</button></div></form></div>`;
     $app.querySelector('#ctback').onclick = () => { dropParams('contact'); gate('in'); };
     $app.querySelector('[name=name]').focus();
     $app.querySelector('#ctf').onsubmit = async (e) => {
@@ -729,7 +745,7 @@
     $app.innerHTML = `<div class="gate"><div class="gcard" id="ctsent">
       <div class="glogo">${wordmark()}</div>
       <h1>✅ Thanks, we've got it</h1><p>Your request number is <b class="code">${esc(ref)}</b>. We've emailed a copy to <b>${esc(email)}</b>, and we'll reply there, usually within one business day.</p>
-      <button class="btn p w" id="ctdone">Back to sign in</button></div></div>`;
+      <button class="btn p w" id="ctdone">Back to log in</button></div></div>`;
     $app.querySelector('#ctdone').onclick = () => { dropParams('contact', 'help'); gate('in'); };
   }
 
@@ -741,7 +757,7 @@
     $app.className = 'acct'; document.title = 'Email confirmed · Riyeser'; tabIcon(false);
     $app.innerHTML = `<div class="gate"><div class="gcard" id="confirmed">
       <div class="glogo">${wordmark()}</div>
-      <h1>✅ Email confirmed</h1><p>Thanks. Your Riyeser account is ready and you're signed in as <b>${esc(S.user.email || '')}</b>.</p>
+      <h1>✅ Email confirmed</h1><p>Thanks. Your Riyeser account is ready and you're logged in as <b>${esc(S.user.email || '')}</b>.</p>
       <button class="btn p w" id="cgo">Continue</button></div></div>`;
     const b = $app.querySelector('#cgo'); b.focus(); b.onclick = () => start();
   }
@@ -751,10 +767,10 @@
     $app.className = 'acct'; document.title = 'Choose a new password · Riyeser'; tabIcon(false);
     $app.innerHTML = `<div class="gate"><form class="gcard" id="npf">
       <div class="glogo">${wordmark()}</div>
-      <h1>Choose a new password</h1><p>For <b>${esc(S.user.email || '')}</b>. Your old password stops working, and you're signed out on your other devices.</p>${note}
+      <h1>Choose a new password</h1><p>For <b>${esc(S.user.email || '')}</b>. Your old password stops working, and you're logged out on your other devices.</p>${note}
       ${pwField('password', 'New password', 'new-password', 'At least 8 characters.')}${pwField('password2', 'Type it again', 'new-password', '')}
       <button class="btn p w" type="submit">Save my new password</button>
-      <div class="alt"><button type="button" class="linkbtn" id="so">Cancel and sign out</button></div></form></div>`;
+      <div class="alt"><button type="button" class="linkbtn" id="so">Cancel and log out</button></div></form></div>`;
     wirePw($app); $app.querySelector('[name=password]').focus();
     $app.querySelector('#so').onclick = async () => { AUTH.recovery = false; await api.signOut(); gate(); };
     $app.querySelector('#npf').onsubmit = async (e) => {
@@ -762,14 +778,14 @@
       if (pw.length < 8) return newPasswordScreen('<div class="err">Choose a password of at least 8 characters.</div>');
       if (pw !== f.get('password2')) return newPasswordScreen('<div class="err">The two passwords don\'t match.</div>');
       e.target.querySelector('button[type=submit]').disabled = true;
-      try { await api.setPassword(pw); AUTH.recovery = false; await start(); phMsg('✅ Your new password is saved. Use it next time you sign in.', 'ok'); }
+      try { await api.setPassword(pw); AUTH.recovery = false; await start(); phMsg('✅ Your new password is saved. Use it next time you log in.', 'ok'); }
       catch (err) { newPasswordScreen(`<div class="err">${esc(plainError(err))}</div>`); }
     };
   }
-  // 🔑 Change password (signed in): the current password, the new one twice, and the code when two-step sign-in is on.
+  // 🔑 Change password (logged in): the current password, the new one twice, and the code when two-step log-in is on.
   async function changePassword() {
     const mfaOn = (await api.factors().catch(() => [])).length > 0;
-    modal(`<h3>🔑 Change password</h3><p>For <b>${esc(S.user.email || '')}</b>. You'll be signed out on your other devices.</p>
+    modal(`<h3>🔑 Change password</h3><p>For <b>${esc(S.user.email || '')}</b>. You'll be logged out on your other devices.</p>
       <form id="cpf">${pwField('current', 'Current password', 'current-password', '')}${pwField('password', 'New password', 'new-password', 'At least 8 characters.')}${pwField('password2', 'Type the new one again', 'new-password', '')}
       ${mfaOn ? '<label class="f"><span>Code from your authenticator app</span><input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required class="dpn"></label>' : ''}
       <div id="cperr"></div><div class="mfoot"><button type="button" class="btn" id="cl">Cancel</button><button class="btn p" type="submit">Change password</button></div></form>`, (d, close) => {
@@ -785,7 +801,7 @@
           await api.checkPassword(S.user.email, String(f.get('current') || ''));
           if (mfaOn) { const fa = (await api.factors())[0]; await api.verifyCode(fa.id, String(f.get('code') || '').trim()); S.aal = 'aal2'; }
           await api.setPassword(pw); close();
-          modal('<h3>✅ Password changed</h3><p>Use your new password next time you sign in. Your other devices have been signed out.</p><div class="mfoot"><button class="btn p" id="cl">Done</button></div>', (dd, c2) => { dd.querySelector('#cl').onclick = c2; });
+          modal('<h3>✅ Password changed</h3><p>Use your new password next time you log in. Your other devices have been logged out.</p><div class="mfoot"><button class="btn p" id="cl">Done</button></div>', (dd, c2) => { dd.querySelector('#cl').onclick = c2; });
         } catch (x) { btn.disabled = false; err(plainError(x)); }
       };
     });
@@ -853,7 +869,7 @@
     $app.innerHTML = `<div class="gate"><div class="gcard">
       <div class="glogo">${wordmark()}</div>
       ${note}${mode === 'join' ? joinForm : newForm}
-      <div class="alt">${S.team ? '<button class="linkbtn" id="sjback">Back</button>' : '<button class="linkbtn" id="so">Cancel and sign out</button>'}</div></div></div>`;
+      <div class="alt">${S.team ? '<button class="linkbtn" id="sjback">Back</button>' : '<button class="linkbtn" id="so">Cancel and log out</button>'}</div></div></div>`;
     wireCountry($app);
     const sw = $app.querySelector(mode === 'join' ? '#tonew' : '#tojoin'); sw.onclick = () => setupTeam('', mode === 'join' ? 'new' : 'join');
     const fail = (e) => setupTeam(`<div class="err">${esc(plainError(e))}</div>`, mode);
@@ -883,18 +899,18 @@
 
   // Asked to join: wait for the company to approve (checks every 15 seconds).
   let waitTimer = null;
-  /** Phase 5: accepting an email invitation, signed in. Only the invited, confirmed email can accept; the link works once. */
+  /** Phase 5: accepting an email invitation, logged in. Only the invited, confirmed email can accept; the link works once. */
   async function inviteScreen(token, note = '') {
     $app.className = 'acct'; document.title = 'Accept your invitation · Riyeser'; tabIcon(false);
     const r = await api.invitePreview(token).catch(() => null);
     const ok = r && r.status === 'ok';
     $app.innerHTML = `<div class="gate"><div class="gcard" id="invcard">
       <div class="glogo">${wordmark()}</div>
-      ${ok ? `<h1>Join ${esc(r.company_name)}?</h1><p>${esc(r.company_name)} added you to their business on Riyeser. You’re signed in as <b>${esc(S.user.email || '')}</b>.</p>
+      ${ok ? `<h1>Join ${esc(r.company_name)}?</h1><p>${esc(r.company_name)} added you to their business on Riyeser. You’re logged in as <b>${esc(S.user.email || '')}</b>.</p>
         ${note}<label class="f"><span>Your name, as your team will see it</span><input id="invname" maxlength="60" autocomplete="name" value="${esc(r.display_name || '')}"></label>
         <button class="btn p w" id="invok">Accept and join</button>`
         : `<h1>This invitation isn’t working</h1><p>It may have been used already, cancelled, replaced by a newer email, or be more than 7 days old. Ask the person who invited you for a new one.</p>${note}<button class="btn w" id="invskip">Continue to Riyeser</button>`}
-      <div class="alt"><button class="linkbtn" id="so">Sign out</button></div></div></div>`;
+      <div class="alt"><button class="linkbtn" id="so">Log out</button></div></div></div>`;
     const leave = () => { dropParams('invite'); start(); };
     $app.querySelector('#so').onclick = () => signOut();
     const sk = $app.querySelector('#invskip'); if (sk) sk.onclick = leave;
@@ -904,7 +920,7 @@
       try {
         const a = await api.acceptInvite(token, ($app.querySelector('#invname') || {}).value || '');
         if (a.status === 'member') { dropParams('invite'); S.teams = await api.teams(S.user.id); try { localStorage.setItem('riyeser.team.last', a.workspace_id); } catch { /* private mode */ }
-          await start(); phMsg(`You’re in ${esc(a.company_name || 'the business')}. Sign in to Riyeser Central on your PC to open your programs.`, 'ok'); return; }
+          await start(); phMsg(`You’re in ${esc(a.company_name || 'the business')}. Log in to Riyeser Central on your PC to open your programs.`, 'ok'); return; }
         return inviteScreen(token, `<div class="${a.status === 'verify' ? 'warn' : 'err'}" role="alert">${esc(a.message || 'That didn’t work.')}</div>`);
       } catch (e) { return inviteScreen(token, `<div class="err" role="alert">${esc(plainError(e))}</div>`); }
     };
@@ -917,7 +933,7 @@
       ${declined ? `<h1>${esc(company)} didn't approve this</h1><p>Check with them, or ask to join with a different Company ID.</p><button class="btn p w" id="again">Try another code</button>`
         : `<h1>Waiting for ${esc(company)}</h1><p>We've asked them to let you in. As soon as an owner or admin approves you, you're in: this page checks by itself.</p>
           <div class="waitdots" aria-hidden="true"><i></i><i></i><i></i></div><button class="btn w" id="chk">Check now</button>`}
-      <div class="alt"><button class="linkbtn" id="other">Use a different code</button> · <button class="linkbtn" id="so">Sign out</button></div></div></div>`;
+      <div class="alt"><button class="linkbtn" id="other">Use a different code</button> · <button class="linkbtn" id="so">Log out</button></div></div></div>`;
     const check = async () => {
       try {
         S.teams = await api.teams(S.user.id);
@@ -933,17 +949,17 @@
   }
 
 
-  // ---------------- two-step sign-in
-  // At sign-in, when it's turned on: the 6-number code from the authenticator app.
+  // ---------------- two-step log-in
+  // At log-in, when it's turned on: the 6-number code from the authenticator app.
   async function codeScreen(note = '') {
     $app.className = 'acct'; document.title = 'Riyeser'; tabIcon(false);
-    if (!S.ts) await tsLoad();   // what this sign-in may use: the code window, backup codes, an emailed code
+    if (!S.ts) await tsLoad();   // what this log-in may use: the code window, backup codes, an emailed code
     $app.innerHTML = `<div class="gate"><form class="gcard" id="cs">
       <div class="glogo">${wordmark()}</div>
       <h1>🔐 Enter your code</h1><p data-ts-say data-app="Open your authenticator app and type the 6 numbers shown for Riyeser." data-backup="Type one of the backup codes you saved. Each one works once." data-email="Type the 6 numbers from the email Riyeser sent you.">Open your authenticator app and type the 6 numbers shown for Riyeser.</p>${note}
       ${codeBoxHtml('cs')}
       <button class="btn p w" id="csgo">Continue</button>
-      <div class="alt">No phone and no backup codes? Ask your business’s owner, or Riyeser Support, to reset it. · <button type="button" class="linkbtn" id="so">Sign out</button></div></form></div>`;
+      <div class="alt">No phone and no backup codes? Ask your business’s owner, or Riyeser Support, to reset it. · <button type="button" class="linkbtn" id="so">Log out</button></div></form></div>`;
     const box = wireCodeBox($app, 'cs');
     $app.querySelector('#cscode').focus();
     $app.querySelector('#so').onclick = async () => { await api.signOut(); gate(); };
@@ -962,31 +978,31 @@
     };
   }
 
-  // Turn two-step sign-in on (scan a QR code, type the code) or off.
+  // Turn two-step log-in on (scan a QR code, type the code) or off.
   async function security() {
     const facs = await api.factors().catch(() => []); const on = facs.length > 0;
-    // Turned on since this page signed in (on another device or tab): one code brings this page up to date.
+    // Turned on since this page logged in (on another device or tab): one code brings this page up to date.
     if (on && !twoOk()) {
-      modal(`<h3>🔐 Two-step sign-in is on</h3><p>It was turned on for your account after this page signed in. Type the 6 numbers your authenticator app shows to use it here.</p>
+      modal(`<h3>🔐 Two-step log-in is on</h3><p>It was turned on for your account after this page logged in. Type the 6 numbers your authenticator app shows to use it here.</p>
         <form id="vf"><input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required class="dpn" aria-label="6-number code"><div id="vferr"></div>
         <div class="mfoot"><button type="button" class="btn" id="cl">Later</button><button class="btn p">Continue</button></div></form>`, (d, close) => {
         d.querySelector('#cl').onclick = close; d.querySelector('#vf input').focus();
         d.querySelector('#vf').onsubmit = async (e) => {
           e.preventDefault();
-          try { await api.verifyCode(facs[0].id, String(new FormData(e.target).get('code')).trim()); S.aal = 'aal2'; S.mfaOn = true; close(); await refreshCompany(); phMsg('✅ Two-step sign-in is on for this page too.', 'ok'); }
+          try { await api.verifyCode(facs[0].id, String(new FormData(e.target).get('code')).trim()); S.aal = 'aal2'; S.mfaOn = true; close(); await refreshCompany(); phMsg('✅ Two-step log-in is on for this page too.', 'ok'); }
           catch (err) { d.querySelector('#vferr').innerHTML = `<div class="err">${esc(plainError(err))}</div>`; }
         };
       });
       return;
     }
-    if (on && (await tsLoad())) { S.mfaOn = true; setNav('signin'); return; }   // Settings → Sign-in and security
+    if (on && (await tsLoad())) { S.mfaOn = true; setNav('signin'); return; }   // Settings → Login and security
     if (on) {   // an older database: the box as before
-      modal(`<h3>🔐 Two-step sign-in is on</h3><p>Signing in needs your password and a code from your authenticator app. That stops someone who learns your password.</p>
+      modal(`<h3>🔐 Two-step log-in is on</h3><p>Logging in needs your password and a code from your authenticator app. That stops someone who learns your password.</p>
         ${isAdmin() ? '<p><b>As an owner or admin you need it</b> to approve people, change access and see the history.</p>' : ''}
         <div class="mfoot"><button class="btn" id="off" style="margin-right:auto;color:#b91c1c">Turn it off</button><button class="btn" id="tocpw">🔑 Change password</button><button class="btn p" id="cl">Done</button></div>`, (d, close) => {
         d.querySelector('#cl').onclick = close; d.querySelector('#tocpw').onclick = () => { close(); changePassword(); };
         d.querySelector('#off').onclick = async () => {
-          if (!(await ask(isAdmin() ? 'Turn off two-step sign-in? Your admin powers stop until you turn it on again.' : 'Turn off two-step sign-in?'))) return;
+          if (!(await ask(isAdmin() ? 'Turn off two-step log-in? Your admin powers stop until you turn it on again.' : 'Turn off two-step log-in?'))) return;
           try { const f = (await api.factors())[0]; await api.unenrol(f.id); S.aal = 'aal1'; S.mfaOn = false; close(); Mgmt.lock(); renderSide(); if (S.nav === 'settings' || S.nav === 'manage') renderMain(); } catch (err) { tell(plainError(err)); }
         };
       });
@@ -1007,7 +1023,7 @@
         try { await api.verifyCode(en.id, String(new FormData(e.target).get('code')).trim()); S.aal = 'aal2'; S.mfaOn = true; close(); if (isAdmin()) Mgmt.begin();   // a code just typed: Management opens
           await refreshCompany().catch(() => renderSide()); if (S.nav === 'settings' || S.nav === 'manage' || S.nav === 'signin') renderMain();
           if (api.tsBackupNew && (await tsLoad())) { try { const r = await api.tsBackupNew(); await tsLoad(); if (S.nav === 'signin') renderMain(); return showBackupCodes(r.codes || [], { fresh: true }); } catch { /* the message below */ } }
-          modal('<h3>✅ Two-step sign-in is on</h3><p>Next time you sign in, Riyeser asks for a code from your authenticator app.</p><div class="mfoot"><button class="btn p" id="cl">Done</button></div>', (dd, c2) => { dd.querySelector('#cl').onclick = c2; }); }
+          modal('<h3>✅ Two-step log-in is on</h3><p>Next time you log in, Riyeser asks for a code from your authenticator app.</p><div class="mfoot"><button class="btn p" id="cl">Done</button></div>', (dd, c2) => { dd.querySelector('#cl').onclick = c2; }); }
         catch (err) { tell(plainError(err)); }
       };
     });
@@ -1032,7 +1048,7 @@
     'api_key.create': 'made an API key (Connections)', 'api_key.rename': 'renamed an API key', 'api_key.access': 'changed where an API key works', 'api_key.revoke': 'revoked an API key',
     'api_webhook.create': 'added a webhook', 'api_webhook.update': 'changed a webhook', 'api_webhook.rotate': 'made a new webhook secret', 'api_webhook.delete': 'deleted a webhook', 'api_inbox.retry': 'tried a post box item again',
     'support.reported': 'reported an issue to Riyeser', 'support.reopened': 'told Riyeser an issue is still happening', 'support.fixed': 'confirmed an issue is fixed',
-    'two_step.policy': 'changed the sign-in rules', 'two_step.email_code': 'signed in with an emailed code',
+    'two_step.policy': 'changed the log-in rules', 'two_step.email_code': 'logged in with an emailed code',
   };
   function histLine(h) {
     const d = h.details || {}; const v = (k) => (d[k] && typeof d[k] === 'object' && 'now' in d[k] ? d[k].now : d[k]);
@@ -1062,8 +1078,8 @@
   const branchTicks = (chosen, attr) => `<div class="pick">${S.branches.map((b) => `<label class="pk"><input type="checkbox" ${attr} value="${b.id}"${chosen.includes(b.id) ? ' checked' : ''}><span>${esc(b.name)}</span></label>`).join('') || '<p class="muted" style="padding:6px">No branches yet.</p>'}</div>`;
   const jobSelect = (cur, name = 'job') => `<select name="${name}">${JOBS.map(([k, l]) => `<option value="${k}"${k === cur ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
   const ago = (t) => { const m = Math.round((Date.now() - new Date(t)) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(t).toLocaleDateString(); };
-  // Join requests waiting (owners and admins). Before two-step sign-in only the number can be read (S7): the bell,
-  // Join requests and the home still show it, and opening them asks for two-step sign-in first.
+  // Join requests waiting (owners and admins). Before two-step log-in only the number can be read (S7): the bell,
+  // Join requests and the home still show it, and opening them asks for two-step log-in first.
   async function loadRequests() {
     if (!S.team || !(S.team.role === 'owner' || S.team.role === 'admin')) return [];
     if (isAdmin() && !needs2step()) return (await api.pendingRequests(S.team.id).catch(() => null)) || [];
@@ -1158,7 +1174,7 @@
 
   // ------------------------------------------------------------------ the business's details
   // Owner, 9 Dec 2026: Riyeser Link Chat's chat and calls were deleted ("delete all other apps besides Invoices and POS");
-  // signing in loads the business and opens the customer portal.
+  // logging in loads the business and opens the customer portal.
   async function loadTeam(id) {
     if (S.team && S.team.id !== id) { Mgmt.reset(); if (S.nav === 'manage') S.nav = 'settings'; }   // another business: Management locks
     S.team = S.teams.find((t) => t.id === id) || S.teams[0];
@@ -1168,7 +1184,7 @@
       api.formerMembers(S.team.id).catch(() => null).then((r) => { S.former = Object.fromEntries((r || []).map((x) => [x.user_id, x.display_name])); }),
       // what People → Access lets this person do (multi-shop): null on an older database
       (api.accessOverview && !['owner', 'admin'].includes(S.team.role) ? api.accessOverview(S.team.id).catch(() => null) : Promise.resolve(null)).then((a) => { S.myAccess = a && a.me ? a.me : null; }),
-      tsPolicyLoad(), S.ts ? null : tsLoad(), api.factors().then((f) => { S.mfaOn = f.length > 0; }).catch(() => {})]);   // easier two-step: the business's sign-in rules and mine
+      tsPolicyLoad(), S.ts ? null : tsLoad(), api.factors().then((f) => { S.mfaOn = f.length > 0; }).catch(() => {})]);   // easier two-step: the business's log-in rules and mine
     S.home = true; S.wsReady = null;
     Hist.start('home');
     renderHome();
@@ -1254,7 +1270,7 @@
         ${on.some((p) => p.status === 'trial') ? '<p class="muted small">No payment is required during your free trial.</p>' : ''}`;
     const win = onWindows();
     const central = `<section class="cxcard" id="cxcentral" aria-labelledby="cxcentralh"><img src="/assets/icons/central.svg" alt="" width="48" height="48">
-      <div><h2 id="cxcentralh">Get Riyeser Central</h2><p>Your home screen on a Windows computer. Sign in with ${esc(S.user.email || 'your email')}, and it installs your applications.</p>
+      <div><h2 id="cxcentralh">Get Riyeser Central</h2><p>Your home screen on a Windows computer. Log in with ${esc(S.user.email || 'your email')}, and it installs your applications.</p>
       <div class="cxbtns">${win ? '<a class="btn p" id="cxdl" href="/download/central.html">Download for Windows</a>' : ''}
         <button class="btn${win ? '' : ' p'}" id="cxmail">Email me the download link</button><button class="btn" id="cxcopy">Copy link</button></div>
       ${win ? '' : '<p class="muted small">Riyeser Central runs on Windows 10 and 11. Open the link on your Windows computer.</p>'}</div></section>`;
@@ -1269,7 +1285,7 @@
       <div class="cxgrid"><section class="cxcard cxsub" id="cxsub" aria-labelledby="cxsubh"><div><h2 id="cxsubh">${none ? 'Choose what to try' : 'Your subscription'}</h2>${none ? `<p class="muted small">${owner ? 'Each plan is free for 30 days from when you start it. No card needed.' : 'The owner chooses which plans to try.'}</p>` : ''}${plansHtml}</div></section>${central}</div>
       ${appsHtml}</section>`;
   }
-  // Your products (owner, 9 Dec 2026: no Riyeser Central; each program runs on its own). Signing in to a program with this
+  // Your products (owner, 9 Dec 2026: no Riyeser Central; each program runs on its own). Logging in to a program with this
   // account starts that product's 30-day free trial for the business, once (activate_product); this lists where each stands.
   const PRODUCT_PAGES = { invoices: 'invoices', pos: 'pos' };
   function productLine(p) {
@@ -1278,7 +1294,7 @@
     if (st === 'active') return p.paid_until ? `Paid until ${esc(longDay(p.paid_until))}.` : 'On.';
     if (st === 'cancelled') return p.active && p.paid_until ? `Cancelled. Works until ${esc(longDay(p.paid_until))}.` : 'Cancelled.';
     if (st === 'ended') return 'Free trial ended. Your records are kept.';
-    return 'Download it, then sign in to it with this account: that starts your 30-day free trial. No card needed.';
+    return 'Download it, then log in to it with this account: that starts your 30-day free trial. No card needed.';
   }
   function cxProductsHtml() {
     const list = Array.isArray(S.homeProducts) ? S.homeProducts : null;
@@ -1338,7 +1354,7 @@
       return `<article class="pt-app" style="--acc:${a.color}" data-app="${esc(p.module)}"><div class="pt-apph">${a.icon !== 'grid' ? `<img src="/assets/icons/${a.icon}.svg" alt="" width="52" height="52">` : ''}<div><h2>${esc(a.name)}</h2><span>${esc(a.text)}</span></div><span class="pl ${cls}">${st}</span></div>
         <p class="pt-line">${productLine(p)}</p>
         <div class="pt-stats"><div><small>Status</small><b>${p.status === 'trial' ? `${p.days_left || 0} days left` : st}</b></div><div><small>People using it</small><b>${users}</b></div><div><small>${p.status === 'active' ? 'Paid until' : 'Trial ends'}</small><b>${p.status === 'active' && p.paid_until ? esc(shortDay(p.paid_until)) : p.trial_ends ? esc(shortDay(p.trial_ends)) : '—'}</b></div></div>
-        <div class="pt-btns">${a.open ? `<a class="btn p acc" href="${a.open}">Open ${esc(a.name)}</a>` : ''}${a.file ? `<a class="btn${a.open ? '' : ' p acc'}" href="${REL}${a.file}">${win ? 'Download for Windows' : 'Windows download'}</a>` : ''}${a.page ? `<a class="pt-more" href="${a.page}">What it does</a>` : ''}</div>
+        <div class="pt-btns">${a.open ? `<a class="btn p acc" href="${a.open}?ws=${encodeURIComponent(S.team.id)}">Open ${esc(a.name)}</a>` : ''}${a.file ? `<a class="btn${a.open ? '' : ' p acc'}" href="${REL}${a.file}">${win ? 'Download for Windows' : 'Windows download'}</a>` : ''}${a.page ? `<a class="pt-more" href="${a.page}">What it does</a>` : ''}</div>
 </article>`; }).join('');
     const needs = [];
     if (admin && S.requests.length) needs.push(['team', `${S.requests.length} ${S.requests.length === 1 ? 'person wants' : 'people want'} to join`, S.requests.map((r) => r.display_name).slice(0, 3).join(', '), 'Review']);
@@ -1423,7 +1439,7 @@
     const t = S.team; const codes = ptInvitesWaiting().filter((i) => !i.email);
     return `<div class="pt-head"><div><h1>Access codes</h1><p>Codes for joining your business. A code never lets anyone in by itself: you approve everyone who uses the Business ID, and a join code is for one named person.</p></div></div>
       <div class="pt-codes"><article class="pt-card"><small class="pt-kind">Business ID</small><b class="pt-code">${esc(t.company_code || '')}</b><p>Staff can use it to ask to join, and Riyeser support may ask for it. People who use it show under Team → Asking to join.</p><span class="muted small">Never changes</span>
-          <div class="pt-btns"><button class="btn p" data-copy="${esc(t.company_code || '')}">Copy</button><a class="btn" href="mailto:?subject=${encodeURIComponent(`Join ${t.name} on Riyeser`)}&amp;body=${encodeURIComponent(`Sign up at https://riyeser.com/link/?signup and ask to join with this Business ID: ${t.company_code}`)}">Email it</a></div></article>
+          <div class="pt-btns"><button class="btn p" data-copy="${esc(t.company_code || '')}">Copy</button><a class="btn" href="mailto:?subject=${encodeURIComponent(`Join ${t.name} on Riyeser`)}&amp;body=${encodeURIComponent(`Sign up at https://riyeser.com/account/?signup and ask to join with this Business ID: ${t.company_code}`)}">Email it</a></div></article>
         <form class="pt-card" id="ptcodef"><small class="pt-kind">One-person join code</small><p>Make a code for one person. They type it when they sign up and join straight away with the apps you choose.</p>
           <label class="f"><span>Their name</span><input name="name" required maxlength="80" placeholder="Full name"></label>
           <fieldset class="pt-apps-pick"><legend>Apps they can use</legend>${PT_PROGS.map((m) => `<label class="pt-chip on" style="--acc:${PT_APPS[m].color}"><input type="checkbox" name="prog" value="${m}" checked> ${PT_APPS[m].name}</label>`).join('')}</fieldset>
@@ -1441,12 +1457,12 @@
           <label class="f"><span>What happened?</span><textarea name="message" rows="5" required maxlength="5000" placeholder="What you were doing, what you expected, and what you saw"></textarea></label>
           <div id="pterr2"></div><div class="pt-btns"><button class="btn p"${S.tickets === null ? ' disabled' : ''}>Send request</button><span class="muted small">or email <a href="mailto:info@riyeser.com">info@riyeser.com</a></span></div></form>
         <div class="pt-stack"><section class="pt-card"><h2>Your requests</h2>${tix.length ? tix.map((t) => `<button class="pt-need" data-ticket="${esc(t.id)}"><span><b>${esc(t.subject)}</b><small>${esc(t.ref)} · ${ago(t.updated_at || t.created_at)}</small></span><span>${Number(t.unread) ? `<span class="badge">${t.unread} new</span> ` : ''}${pill(TSTATUS, t.status)}</span></button>`).join('') : '<p class="muted">No requests yet.</p>'}</section>
-          <section class="pt-card pt-row"><span><b>Service status</b><small>Sign-in, Invoices online and payments</small></span><a class="pt-more" href="/status/">See status</a></section>
+          <section class="pt-card pt-row"><span><b>Service status</b><small>Log-in, Invoices online and payments</small></span><a class="pt-more" href="/status/">See status</a></section>
           ${api.supportChat && S.tickets !== null ? '<section class="pt-card pt-row"><span><b>Chat with Riyeser Support</b><small>Opens a chat straight away</small></span><button class="btn" id="hsupchat">Start a chat</button></section>' : ''}</div></div>`;
   }
   function ptAccountHtml(me, admin, solo, team) {
     const t = S.team;
-    return `<div class="pt-head"><div><h1>Account</h1><p>Your business, your details and how you sign in.</p></div></div>
+    return `<div class="pt-head"><div><h1>Account</h1><p>Your business, your details and how you log in.</p></div></div>
       ${needs2step() ? '<button class="hnag" id="hmfa">Enable <b>two-factor authentication</b> to approve people, change access and manage billing. It takes 2 minutes.</button>' : ''}
       <section class="hco pt-card"><div><small>${solo ? 'Your account' : 'Your business'}</small><h2>${esc(t.name)}</h2>
         <div class="cid"><small>${solo ? 'Your Riyeser ID' : 'Business ID'}</small><span class="code">${esc(t.company_code || '')}</span><button class="btn sm" id="hcp">Copy</button></div>
@@ -1470,7 +1486,7 @@
         ${S.teams.length > 1 ? `<select id="hsw" aria-label="Switch business">${S.teams.map((x) => `<option value="${x.id}"${x.id === t.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}
         <nav aria-label="Your account">${tabs.map(([id, l, i]) => `<a href="#${id}" class="pt-nav"${id === tab ? ' aria-current="page"' : ''}>${PT_IC[i] || ''}<span>${l}</span>${badge[id] ? `<span class="badge">${badge[id]}</span>` : ''}</a>`).join('')}</nav>
         <div class="pt-helpbox"><b>Need a hand?</b><span>A real person answers, usually the same day.</span><a class="btn sm" href="#support">Contact support</a></div>
-        <button class="pt-out" id="hout">Sign out</button></aside>
+        <button class="pt-out" id="hout">Log out</button></aside>
       <div class="pt-main"><header class="pt-top"><span>Riyeser account · <b>${esc(label)}</b></span><span class="pt-me"><span class="pt-av sm">${esc((me.display_name || S.user.email || '?').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase())}</span><span><b>${esc(me.display_name || S.user.email || '')}</b><small>${owner ? 'Owner' : admin ? 'Admin' : esc(jobName(me.job_role))}</small></span></span></header>
       <main class="hmain pt-body" id="cxhome">${body}</main></div></div>`;
     ptWire(t, tab, me);
@@ -1503,9 +1519,9 @@
       try { await api.setPersonAccess(t.id, p.user_id, next, a.levels || null); await ptLoadTeam(); again(); phMsg(`${esc(p.display_name)} ${next.includes(m) ? 'can now use' : 'can no longer use'} ${PT_APPS[m].name}.`, 'ok'); }
       catch (err) { b.disabled = false; tell(plainError(err)); } }));
     $$('[data-rm]').forEach((b) => b.onclick = mg(async () => { const n = nameOf(b.dataset.rm);
-      if (!(await ask(`Remove ${n} from ${t.name}? They can no longer sign in to its apps, on any device. Their records stay.`, { yes: 'Remove', danger: true }))) return;
+      if (!(await ask(`Remove ${n} from ${t.name}? They can no longer log in to its apps, on any device. Their records stay.`, { yes: 'Remove', danger: true }))) return;
       try { await api.removePerson(t.id, b.dataset.rm); await refreshCompany(); phMsg(`${esc(n)} was removed.`, 'ok'); } catch (err) { tell(plainError(err)); } }));
-    $$('[data-ok]').forEach((b) => b.onclick = mg(async () => { try { await api.decideJoin(b.dataset.ok, true, 'staff', false, []); await refreshCompany(); phMsg('Approved. They can sign in now.', 'ok'); } catch (err) { tell(plainError(err)); } }));
+    $$('[data-ok]').forEach((b) => b.onclick = mg(async () => { try { await api.decideJoin(b.dataset.ok, true, 'staff', false, []); await refreshCompany(); phMsg('Approved. They can log in now.', 'ok'); } catch (err) { tell(plainError(err)); } }));
     $$('[data-no]').forEach((b) => b.onclick = mg(async () => { if (!(await ask('Decline this request?'))) return; try { await api.decideJoin(b.dataset.no, false, null, false, []); await refreshCompany(); } catch (err) { tell(plainError(err)); } }));
     $$('[data-resend]').forEach((b) => b.onclick = mg(async () => { try { await api.personInviteResend(b.dataset.resend, true); await ptLoadTeam(); again(); phMsg('Invitation sent again.', 'ok'); } catch (err) { tell(plainError(err)); } }));
     $$('[data-cancel]').forEach((b) => b.onclick = mg(async () => { if (!(await ask('Cancel this? It stops working straight away.', { yes: 'Cancel it', no: 'Keep it' }))) return;
@@ -1561,7 +1577,7 @@
     const nav = [['cx-home', 'Home', 'home'], ...(APPS_ON ? [['cx-apps', 'Apps', 'grid']] : []), ...(owner && APPS_ON ? [['cx-billing', 'Billing', 'card']] : []), ['cx-account', 'Account', 'user']];
     $app.innerHTML = `<header class="htop"><a class="hbrand" href="/" aria-label="Riyeser">${wordmark(false)}</a>
         ${S.teams.length > 1 ? `<select id="hsw" aria-label="Switch business">${S.teams.map((x) => `<option value="${x.id}"${x.id === t.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}
-        <a class="hlink" href="/help.html">Help</a><button class="btn sm" id="hout">Sign out</button></header>
+        <a class="hlink" href="/help.html">Help</a><button class="btn sm" id="hout">Log out</button></header>
       <div class="cxwrap"><nav class="cxnav" aria-label="Your account">${nav.map(([id, l, i]) => `<a href="#${id}" data-cxnav="${id}"><span class="cxni" aria-hidden="true">${CX_ICONS[i]}</span>${l}</a>`).join('')}</nav>
       <main class="hmain cx" id="cxhome">
         ${APPS_ON ? cxHomeHtml(owner) : cxFreshHtml()}
@@ -1618,7 +1634,7 @@
     if (params.has('help') && !S.helpShown) helpLink();
     else billingLinks();
   }
-  // riyeser.com/link/?help opens Get help; ?help#T-10234 (the link in our emails) opens that request; ?help#report opens Report an issue.
+  // riyeser.com/account/?help opens Get help; ?help#T-10234 (the link in our emails) opens that request; ?help#report opens Report an issue.
   function helpLink() {
     const h = decodeURIComponent(location.hash.replace(/^#/, '')).toUpperCase();
     const t = /^T-\d+$/.test(h) && (S.tickets || []).find((x) => x.ref === h);
@@ -1628,7 +1644,7 @@
 
   // ------------------------------------------------------------------ paying: Add to my plan / Pay, and Billing (the owner only)
   // riyeser.com's Buy now and Start free buttons come here as ?signup&add=plus,payroll&users=5&period=yearly&buy=1: after
-  // sign-in the owner gets "Add to my plan" for those programs. The total uses PRICE (the same list as prices.mjs and
+  // log-in the owner gets "Add to my plan" for those programs. The total uses PRICE (the same list as prices.mjs and
   // riyeser_bill in team-chat.sql); the database works it out again when you pay (billing_start), early bird included.
   // Pay with PayPal (card or PayPal balance) goes through the paypal function to PayPal and back (?paid=RI-…);
   // bank transfer makes an invoice with the bank details. Only the owner can pay or see billing (the database checks).
@@ -1737,7 +1753,7 @@
   async function addToPlan({ add = [], users = null, tills = 1, period = 'monthly', buy = true, buyNow = false } = {}) {
     if (!isOwner()) {
       const ownerP = S.people.find((p) => p.role === 'owner');
-      return modal(`<h3>Add to the plan</h3><p>Only the owner of ${esc(S.team.name)}${ownerP ? ` (${esc(ownerP.display_name)})` : ''} can pay for Riyeser. Ask them to sign in at riyeser.com/link and choose <b>Add to my plan</b>.</p>
+      return modal(`<h3>Add to the plan</h3><p>Only the owner of ${esc(S.team.name)}${ownerP ? ` (${esc(ownerP.display_name)})` : ''} can pay for Riyeser. Ask them to log in at riyeser.com/account and choose <b>Add to my plan</b>.</p>
         ${add.length ? `<p>You picked: <b>${esc(add.map(modLabel).join(', '))}</b>. ${buy ? '' : 'It\'s free for 30 days in the meantime.'}</p>` : ''}<div class="mfoot"><button class="btn p" id="cl">OK</button></div>`, (d, close) => { d.querySelector('#cl').onclick = close; });
     }
     if (S.billing === undefined) await loadBilling();
@@ -1926,7 +1942,7 @@
       setTimeout(tick, 1500);
     });
   }
-  // On the home page, after sign-in: ?add (from riyeser.com's buttons), ?paid / ?paycancel (back from PayPal).
+  // On the home page, after log-in: ?add (from riyeser.com's buttons), ?paid / ?paycancel (back from PayPal).
   function billingLinks() {
     if (S.billingLinked) return; S.billingLinked = true;
     if (params.has('paid')) { const ref = params.get('paid'); dropParams('paid', 'subscription_id', 'ba_token', 'token'); return paidReturn(ref); }
@@ -1997,16 +2013,16 @@
         <div><span>Email</span><b>${esc((S.user && S.user.email) || '')}</b></div>
         <div class="hmbtns"><button class="btn sm" id="hmine">✏️ Change my details</button><button class="btn sm" id="hmemail">Change my email</button><button class="btn sm" id="hmjoin">Join another business</button>${admin ? '<button class="btn sm" id="hmbiz">Business details</button>' : ''}</div></div>`;
   }
-  /** Your own sign-in email (owner, 7 Dec 2026: a wrong email couldn't be fixed). Riyeser emails a link to confirm the new one. */
+  /** Your own log-in email (owner, 7 Dec 2026: a wrong email couldn't be fixed). Riyeser emails a link to confirm the new one. */
   function changeMyEmail() {
-    modal(`<h3>Change my email</h3><p>You sign in with your email. Type the new one: Riyeser emails a link to confirm it (and a notice to <b>${esc((S.user && S.user.email) || 'your current email')}</b>). Until you open the link, you keep signing in with the old one.</p>
+    modal(`<h3>Change my email</h3><p>You log in with your email. Type the new one: Riyeser emails a link to confirm it (and a notice to <b>${esc((S.user && S.user.email) || 'your current email')}</b>). Until you open the link, you keep logging in with the old one.</p>
       <form id="cef" novalidate><label class="f"><span>New email</span><input name="email" type="email" required maxlength="254" autocomplete="email" inputmode="email"></label>
       <div id="ceerr"></div><div class="mfoot"><button type="button" class="btn" id="cl">Cancel</button><button class="btn p">Send the link</button></div></form>`, (d, close) => {
       d.querySelector('#cl').onclick = close;
       d.querySelector('#cef').onsubmit = async (e) => { e.preventDefault(); const em = String(new FormData(e.target).get('email') || '').trim().toLowerCase();
         if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { d.querySelector('#ceerr').innerHTML = '<div class="err">Type your new email address, like ana@example.com.</div>'; return; }
         if (S.user && em === String(S.user.email || '').toLowerCase()) { d.querySelector('#ceerr').innerHTML = '<div class="err">That’s already your email.</div>'; return; }
-        try { await api.changeEmail(em); close(); phMsg(`Check ${em} for the link to confirm it. Until then you sign in with your old email.`, 'ok'); }
+        try { await api.changeEmail(em); close(); phMsg(`Check ${em} for the link to confirm it. Until then you log in with your old email.`, 'ok'); }
         catch (err) { d.querySelector('#ceerr').innerHTML = `<div class="err">${esc(plainError(err))}</div>`; } };
     });
   }
@@ -2026,7 +2042,7 @@
 
   // ------------------------------------------------------------------ help requests (support tickets) and refunds
   // Plain words for each status. Customers never see levels, staff names or internal notes.
-  const TOPICS = [['program', 'A problem with a program'], ['signin', 'Signing in'], ['billing', 'Billing or my plan'], ['other', 'Something else']];
+  const TOPICS = [['program', 'A problem with a program'], ['signin', 'Logging in'], ['billing', 'Billing or my plan'], ['other', 'Something else']];
   const TSTATUS = { new: ['Received', ''], investigating: ['We\'re looking into it', ''], waiting_us: ['With Riyeser', ''], waiting_customer: ['Waiting for your reply', 'warn'], done: ['Resolved', 'ok'] };
   // What each status means, in plain words, on the request itself.
   const TSAYS = { new: 'We\'ve got it and will reply soon.', investigating: 'We\'re looking into it.', waiting_us: 'It\'s with Riyeser. We\'ll reply here.',
@@ -2178,13 +2194,13 @@
         } catch (err) { d.querySelector('#rferr').innerHTML = `<div class="err">${esc(plainError(err))}</div>`; } };
     });
   }
-  // A business that Riyeser has closed (or suspended): a plain message at sign-in.
+  // A business that Riyeser has closed (or suspended): a plain message at log-in.
   function closedScreen(b) {
     $app.className = 'acct'; document.title = 'Riyeser'; tabIcon(false);
     $app.innerHTML = `<div class="gate"><div class="gcard"><div class="glogo">${wordmark()}</div>
       <h1>${esc(b.name)}</h1><p>This business is closed. Contact Riyeser support.</p>
       <button class="btn p w" id="gh">💬 Contact Riyeser support</button>
-      <div class="alt"><button class="linkbtn" id="so">Sign out</button></div></div></div>`;
+      <div class="alt"><button class="linkbtn" id="so">Log out</button></div></div></div>`;
     $app.querySelector('#gh').onclick = async () => { if (S.tickets === undefined) S.tickets = await api.myTickets().catch(() => null); getHelp(b.id); };
     $app.querySelector('#so').onclick = async () => { await api.signOut(); gate(); };
   }
@@ -2245,8 +2261,8 @@
   // ---- your status: Available, Busy / Do not disturb, At lunch, Away, Unavailable (you choose, optionally "until" a time).
 
   // ---- Management (owners and admins): locked. Opening it asks for a fresh code from the authenticator app (two-step
-  // sign-in), every time; it locks again after 15 minutes without anything done in it, and when you sign out or reload.
-  // The database still checks two-step sign-in (aal2) for every change, whatever this page shows.
+  // log-in), every time; it locks again after 15 minutes without anything done in it, and when you log out or reload.
+  // The database still checks two-step log-in (aal2) for every change, whatever this page shows.
   const Mgmt = (() => {
     const IDLE = 15 * 60000; let last = 0; let fake = null; let timer = null;
     const now = () => fake || Date.now();
@@ -2278,7 +2294,7 @@
   async function unlockBox(then) {
     if (S.tsOff) { Mgmt.begin(); renderTop(); if (then) then(); return; }   // two-step is off for customers: no code
     const facs = await api.factors().catch(() => []);
-    if (!facs.length) { S.mfaOn = false; if (optionalNoApp()) { Mgmt.begin(); renderTop(); if (then) then(); return; } return security(); }   // no two-step sign-in yet: setting it up is the only step (unless the owner made it optional)
+    if (!facs.length) { S.mfaOn = false; if (optionalNoApp()) { Mgmt.begin(); renderTop(); if (then) then(); return; } return security(); }   // no two-step log-in yet: setting it up is the only step (unless the owner made it optional)
     // a trusted browser inside its window: no code (Riyeser's server checks the window)
     if (TS.mine() && (await TS.tryDevice())) { Mgmt.begin(); renderTop(); phMsg(`Unlocked: this ${thisKind()} is trusted.`, 'ok'); if (then) then(); return; }
     if (!S.ts) await tsLoad();
@@ -2297,10 +2313,10 @@
     });
   }
 
-  // ---- Easier two-step sign-in (owner, 5 Dec 2026): "Trust this browser", backup codes, an emailed code, the owner's
-  // sign-in rules and your own Settings → Sign-in and security page. Riyeser's server decides every time (team-chat.sql,
+  // ---- Easier two-step log-in (owner, 5 Dec 2026): "Trust this browser", backup codes, an emailed code, the owner's
+  // log-in rules and your own Settings → Login and security page. Riyeser's server decides every time (team-chat.sql,
   // "Easier two-step"): a trusted browser only skips the code inside the window the business chose since a real code was
-  // last typed on it, and billing, owner level and the sign-in rules still need a code from the app.
+  // last typed on it, and billing, owner level and the log-in rules still need a code from the app.
   const WINDOWS = [[0, 'Every time'], [8, '8 hours'], [24, '1 day'], [168, '7 days']];
   const windowName = (h) => (WINDOWS.find((w) => w[0] === Number(h)) || [0, `${h} hours`])[1];
   const thisKind = () => (/Electron/.test(navigator.userAgent) ? 'PC' : 'browser');
@@ -2317,7 +2333,7 @@
       const os = /iPhone|iPad/.test(ua) ? 'iPhone or iPad' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : '';
       return `${br}${os ? ` on ${os}` : ''}`;
     }
-    // Signed in with the password: does this browser's trust unlock it without a code? (the server checks the window)
+    // Logged in with the password: does this browser's trust unlock it without a code? (the server checks the window)
     async function tryDevice() {
       const m = mine(); if (!m || !api.tsUseDevice) return false;
       try {
@@ -2348,7 +2364,7 @@
     const st = S.ts || {}; const w = Number(((st.rules || {}).window_hours) ?? 8); const hasApi = !!api.tsUseBackup && !!S.ts;   // an older database: just the app's code
     return `<div class="ts-box" data-ts="${p}" data-mode="app">${intro}
       <label class="f ts-app"><span>Code from your authenticator app</span><input name="code" id="${p}code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" class="dpn" aria-label="6-number code"></label>
-      <label class="f ts-bk" hidden><span>Backup code</span><input name="backup" id="${p}backup" autocomplete="off" spellcheck="false" autocapitalize="none" maxlength="12" class="dpn ts-bkin" placeholder="xxxxx-xxxxx" aria-label="Backup code"><small class="fhint">One of the 10 codes you saved when you turned two-step sign-in on. Each works once.</small></label>
+      <label class="f ts-bk" hidden><span>Backup code</span><input name="backup" id="${p}backup" autocomplete="off" spellcheck="false" autocapitalize="none" maxlength="12" class="dpn ts-bkin" placeholder="xxxxx-xxxxx" aria-label="Backup code"><small class="fhint">One of the 10 codes you saved when you turned two-step log-in on. Each works once.</small></label>
       <div class="ts-em" hidden><p class="ts-emnote" id="${p}emnote" role="status"></p><label class="f"><span>Code from the email</span><input name="ecode" id="${p}ecode" inputmode="numeric" autocomplete="one-time-code" maxlength="7" class="dpn" aria-label="6-number code from the email"></label></div>
       ${trust && hasApi && w > 0 ? `<label class="ts-trust"><input type="checkbox" name="trust" id="${p}trust"><span><b>Trust this ${thisKind()} for 30 days</b><small>No code here for ${esc(windowName(w))} after each code you type. Only on a ${thisKind()} that's yours.</small></span></label>` : ''}
       ${hasApi ? `<div class="ts-alts"><button type="button" class="linkbtn" data-ts-mode="backup">Use a backup code</button>${st.email_available ? '<button type="button" class="linkbtn" data-ts-mode="email">Can’t use your app? Email me a code</button>' : ''}<button type="button" class="linkbtn" data-ts-mode="app" hidden>Use my authenticator app</button></div>` : ''}
@@ -2374,7 +2390,7 @@
           const r = await api.tsUseBackup(q(`#${p}backup`).value);
           if (!r || !r.ok) throw new Error((r && r.error) || 'That backup code isn’t right.');
           S.grant = 'backup'; S.grantUntil = r.until; await TS.afterCode(!!(q(`#${p}trust`) || {}).checked);
-          S.afterNote = `Backup code used. ${r.left === 1 ? '1 backup code is' : `${r.left} backup codes are`} left.${r.left <= 3 ? ' Make new ones in Settings → Sign-in and security.' : ''}`;
+          S.afterNote = `Backup code used. ${r.left === 1 ? '1 backup code is' : `${r.left} backup codes are`} left.${r.left <= 3 ? ' Make new ones in Settings → Login and security.' : ''}`;
           return 'backup';
         }
         const r = await api.tsEmailVerify(q(`#${p}ecode`).value);
@@ -2392,7 +2408,7 @@
   // Show S.afterNote (e.g. "Backup code used. 7 left.") once the page is up.
   function tsAfterNote() { if (S.afterNote) { phMsg(esc(S.afterNote), S.afterNote.includes('Make new ones') ? 'warn' : 'ok'); S.afterNote = null; } }
 
-  // Something that needs a fresh code from the app (new backup codes, turning two-step off, the sign-in rules): ask for it, then go on.
+  // Something that needs a fresh code from the app (new backup codes, turning two-step off, the log-in rules): ask for it, then go on.
   function freshCode(why, then, { appOnly = false } = {}) {
     modal(`<h3>${ic('shield')} Type a code first</h3><p>${esc(why)}</p><form id="fcf">${codeBoxHtml('fc', { trust: false })}<p class="ferr" id="fcerr" role="alert" hidden></p>
       <div class="mfoot"><button type="button" class="btn" id="cl">Cancel</button><button class="btn p">Continue</button></div></form>`, (d, close) => {
@@ -2413,10 +2429,10 @@
   function showBackupCodes(codes, { fresh = false } = {}) {
     const txt = `Riyeser backup codes for ${S.user.email || 'your account'}\nMade ${new Date().toLocaleString('en-AU')}\n\nEach code works once, when you can't use your authenticator app.\nKeep them somewhere safe, away from your phone.\n\n${codes.map((c, i) => `${String(i + 1).padStart(2, ' ')}. ${c}`).join('\n')}\n`;
     modal(`<h3>${ic('shield')} Your backup codes</h3>
-      <p>${fresh ? 'Two-step sign-in is on. ' : ''}If you lose your phone, each of these codes lets you sign in <b>once</b>. Print them or save them somewhere safe, away from your phone. <b>This is the only time Riyeser shows them.</b></p>
+      <p>${fresh ? 'Two-step log-in is on. ' : ''}If you lose your phone, each of these codes lets you log in <b>once</b>. Print them or save them somewhere safe, away from your phone. <b>This is the only time Riyeser shows them.</b></p>
       <ol class="ts-codes" id="tscodes">${codes.map((c) => `<li><code>${esc(c)}</code></li>`).join('')}</ol>
       <div class="ts-codebtns"><button class="btn" id="tsprint">${ic('print')} Print</button><button class="btn" id="tsdl">${ic('download')} Download</button><button class="btn" id="tscopy">Copy</button></div>
-      <p class="muted small">New codes replace these. Settings → Sign-in and security shows how many are left.</p>
+      <p class="muted small">New codes replace these. Settings → Login and security shows how many are left.</p>
       <div class="mfoot"><button class="btn p" id="cl">I’ve saved them</button></div>`, (d, close) => {
       d.querySelector('#cl').onclick = close; d.onclick = null;   // not closed by a stray click: they're shown once
       d.querySelector('#tsdl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/plain' })); a.download = 'riyeser-backup-codes.txt'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); };
@@ -2432,27 +2448,27 @@
     try { await go(); } catch (e) { if (needsFresh(e)) freshCode('New backup codes replace the old ones. Type a code from your authenticator app (or a backup code) first.', () => go().catch((x) => tell(plainError(x)))); else tell(plainError(e)); }
   }
 
-  // ---- Settings → Sign-in and security: methods, trusted devices, backup codes left, turning it off, help
-  const TS_EV = { device_trusted: 'Trusted a device', device_removed: 'Removed a trusted device', device_used: 'Signed in on a trusted device', backup_made: 'Made new backup codes',
-    backup_used: 'Used a backup code', email_sent: 'An email code was sent', email_used: 'Signed in with an emailed code', two_step_off: 'Turned two-step sign-in off', wrong_code: 'A wrong code was typed' };
+  // ---- Settings → Login and security: methods, trusted devices, backup codes left, turning it off, help
+  const TS_EV = { device_trusted: 'Trusted a device', device_removed: 'Removed a trusted device', device_used: 'Logged in on a trusted device', backup_made: 'Made new backup codes',
+    backup_used: 'Used a backup code', email_sent: 'An email code was sent', email_used: 'Logged in with an emailed code', two_step_off: 'Turned two-step log-in off', wrong_code: 'A wrong code was typed' };
   const when = (t) => (t ? new Date(t).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '');
   function signinHtml() {
     const st = S.ts; const on = !!(st ? st.app : S.mfaOn); const mine = TS.mine();
-    if (!st) return `<div class="lk-set">${card('Two-step sign-in', `${setRow('shield', 'Two-step sign-in', twoOk() ? 'On: signing in needs a code from your authenticator app.' : 'Off. Turn it on so a stolen password isn\'t enough.', `<button class="btn sm" id="ts-manage">${twoOk() ? 'Manage' : 'Turn on'}</button>`)}
-      ${setRow('lock', 'Password', '', '<button class="btn sm" id="ts-pw">Change</button>')}`)}<p class="muted small">Reading your sign-in settings…</p></div>`;
+    if (!st) return `<div class="lk-set">${card('Two-step log-in', `${setRow('shield', 'Two-step log-in', twoOk() ? 'On: logging in needs a code from your authenticator app.' : 'Off. Turn it on so a stolen password isn\'t enough.', `<button class="btn sm" id="ts-manage">${twoOk() ? 'Manage' : 'Turn on'}</button>`)}
+      ${setRow('lock', 'Password', '', '<button class="btn sm" id="ts-pw">Change</button>')}`)}<p class="muted small">Reading your log-in settings…</p></div>`;
     const r = st.rules || {}; const w = Number(r.window_hours ?? 8); const left = (st.backup || {}).left || 0; const devs = st.devices || [];
     const viaTxt = { device: `this ${thisKind()} is trusted${st.until ? `, until ${when(st.until)}` : ''}`, backup: 'a backup code', email: 'an emailed code' }[st.via] || (st.aal === 'aal2' ? 'your authenticator app' : 'your password only');
     const tick = (ok, t, sub, right = '') => `<div class="ts-m"><span class="ts-mi ${ok ? 'on' : ''}">${ic(ok ? 'check' : 'x')}</span><span><b>${t}</b><small>${sub}</small></span>${right}</div>`;
     const emailSub = st.email_available ? 'If you can’t use your app, Riyeser can email you a code. Your business’s owner and admins are told each time.'
       : !r.email_codes ? 'Your business has turned email codes off.' : 'Not available yet: Riyeser hasn’t switched on instant email sending.';
     return `<div class="lk-set ts-page">
-      ${card('Two-step sign-in', `<div class="ts-head"><span class="ts-badge ${on ? 'on' : 'off'}">${ic('shield')}${on ? 'On' : 'Off'}</span>
-          <p>${on ? 'Signing in needs your password <b>and</b> something only you have. That stops someone who learns your password.' : 'Only your password protects your account. Turn two-step sign-in on so a stolen password isn’t enough.'}</p></div>
+      ${card('Two-step log-in', `<div class="ts-head"><span class="ts-badge ${on ? 'on' : 'off'}">${ic('shield')}${on ? 'On' : 'Off'}</span>
+          <p>${on ? 'Logging in needs your password <b>and</b> something only you have. That stops someone who learns your password.' : 'Only your password protects your account. Turn two-step log-in on so a stolen password isn’t enough.'}</p></div>
         ${on ? `<div class="ts-ms">${tick(true, 'Authenticator app', 'Microsoft Authenticator, Google Authenticator or similar on your phone. Your main way in.')}
           ${tick(left > 0, `Backup codes: ${left} of 10 left`, left ? `For when your phone isn’t to hand. Made ${when((st.backup || {}).made_at)}.` : 'None yet. Make some now, in case you lose your phone.', `<button class="btn sm" id="ts-bk">${left ? 'Make new codes' : 'Make codes'}</button>`)}
           ${tick(!!st.email_available, 'Email code', emailSub)}</div>
-          <p class="ts-now">${ic('info')}<span>This sign-in was unlocked with ${esc(viaTxt)}.</span></p>` : ''}
-        <div class="ts-foot">${on ? (st.can_turn_off ? '<button class="btn" id="ts-off">Turn off two-step sign-in</button>' : `<span class="ts-req">${ic('lock')}Your business needs two-step sign-in for owners and admins, so it stays on.</span>`) : '<button class="btn p" id="ts-on">Turn on (2 minutes)</button>'}
+          <p class="ts-now">${ic('info')}<span>This log-in was unlocked with ${esc(viaTxt)}.</span></p>` : ''}
+        <div class="ts-foot">${on ? (st.can_turn_off ? '<button class="btn" id="ts-off">Turn off two-step log-in</button>' : `<span class="ts-req">${ic('lock')}Your business needs two-step log-in for owners and admins, so it stays on.</span>`) : '<button class="btn p" id="ts-on">Turn on (2 minutes)</button>'}
           <button class="btn" id="ts-pw">${ic('lock')} Change password</button></div>`, '', 'ts-main')}
       ${on ? card('Trusted devices', `<p class="ts-p">${w > 0 ? `A trusted ${thisKind()} doesn’t ask for a code for <b>${esc(windowName(w))}</b> after each code you type there (your business’s choice). Trust lasts 30 days. Remove any you don’t use or don’t recognise.` : 'Your business asks for a code every time, so trusted devices don’t skip the code at the moment.'}</p>
         ${devs.length ? `<ul class="ts-devs" role="list">${devs.map((d) => `<li class="ts-dev"><span class="ts-di">${ic('monitor')}</span><span class="ts-dt"><b>${esc(d.label)}${mine && mine.id === d.id ? ` <span class="ts-this">This ${thisKind()}</span>` : ''}</b>
@@ -2461,9 +2477,9 @@
         : `<div class="empty"><b>No trusted devices</b>Tick “Trust this ${thisKind()} for 30 days” when you type a code.</div>`}`, '', 'ts-devices') : ''}
       ${on && (st.recent || []).length ? card('Recent activity', `<ul class="ts-act" role="list">${st.recent.slice(0, 8).map((e) => `<li><span>${esc(TS_EV[e.kind] || e.kind)}${e.kind === 'backup_used' && e.detail && e.detail.left != null ? ` (${e.detail.left} left)` : ''}</span><time>${esc(when(e.at))}</time></li>`).join('')}</ul>`) : ''}
       ${card('Help', `<ul class="ts-help">
-        <li><b>Lost your phone?</b> Sign in with a backup code, then turn two-step sign-in off and on again with your new phone. No backup codes? Ask your business’s owner or Riyeser Support to reset it.</li>
-        <li><b>New phone?</b> Turn two-step sign-in off and on again, and scan the new QR code with the new phone.</li>
-        <li><b>Shared or public computer?</b> Don’t tick “Trust this ${thisKind()}”, and sign out when you finish.</li>
+        <li><b>Lost your phone?</b> Log in with a backup code, then turn two-step log-in off and on again with your new phone. No backup codes? Ask your business’s owner or Riyeser Support to reset it.</li>
+        <li><b>New phone?</b> Turn two-step log-in off and on again, and scan the new QR code with the new phone.</li>
+        <li><b>Shared or public computer?</b> Don’t tick “Trust this ${thisKind()}”, and log out when you finish.</li>
         <li><b>Email code arrived you didn’t ask for?</b> Someone may know your password. Change it now and tell your business’s owner.</li></ul>`)}
     </div>`;
   }
@@ -2471,9 +2487,9 @@
     const on = (id, fn) => { const b = el.querySelector(id); if (b) b.onclick = fn; };
     on('#ts-manage', security); on('#ts-on', security); on('#ts-pw', changePassword); on('#ts-bk', () => newBackupCodes(false));
     on('#ts-off', async () => {
-      if (!(await ask('Without it, your password alone gets into your account. Your backup codes and trusted devices stop working too.', { title: 'Turn off two-step sign-in?', yes: 'Turn it off', danger: true }))) return;
-      const go = async () => { await api.tsOff(); S.aal = 'aal1'; S.mfaOn = false; S.grant = null; TS.forget(); Mgmt.lock(); await tsLoad(); renderSide(); renderMain(); phMsg('Two-step sign-in is off.', 'ok'); };
-      try { await go(); } catch (e) { if (needsFresh(e)) freshCode('To turn two-step sign-in off, type a code from your authenticator app (or a backup code) first.', () => go().catch((x) => tell(plainError(x)))); else tell(plainError(e)); }
+      if (!(await ask('Without it, your password alone gets into your account. Your backup codes and trusted devices stop working too.', { title: 'Turn off two-step log-in?', yes: 'Turn it off', danger: true }))) return;
+      const go = async () => { await api.tsOff(); S.aal = 'aal1'; S.mfaOn = false; S.grant = null; TS.forget(); Mgmt.lock(); await tsLoad(); renderSide(); renderMain(); phMsg('Two-step log-in is off.', 'ok'); };
+      try { await go(); } catch (e) { if (needsFresh(e)) freshCode('To turn two-step log-in off, type a code from your authenticator app (or a backup code) first.', () => go().catch((x) => tell(plainError(x)))); else tell(plainError(e)); }
     });
     const rm = async (id) => { try { await api.tsDeviceRemove(id); const m = TS.mine(); if (!id || (m && m.id === id)) TS.forget(); await tsLoad(); renderMain(); phMsg(id ? 'Removed. It asks for a code next time.' : 'Removed. Every device asks for a code next time.', 'ok'); } catch (e) { tell(plainError(e)); } };
     el.querySelectorAll('[data-ts-rm]').forEach((b) => b.onclick = () => rm(b.dataset.tsRm));
@@ -2482,7 +2498,7 @@
   }
 
   // ---- your look: Dark (navy/purple, the default), Light, or Match my computer, and an accent colour.
-  // Kept with your account (riyeser_prefs), and in this browser so it shows straight away. Sign-in and Riyeser home stay Riyeser blue.
+  // Kept with your account (riyeser_prefs), and in this browser so it shows straight away. Log-in and Riyeser home stay Riyeser blue.
   const ACCENTS = [['purple', 'Purple (Riyeser Link Chat)', '#7c3aed'], ['blue', 'Blue', '#2563eb'], ['teal', 'Teal', '#0f766e'], ['green', 'Green', '#15803d'], ['orange', 'Orange', '#c2410c'], ['pink', 'Pink', '#be185d']];
   const THEMES = [['dark', 'Dark', 'Navy and purple. Easy on the eyes.'], ['light', 'Light', 'Bright and clear, like Riyeser Link Chat has always been.'], ['system', 'Match my computer', 'Dark or light, the same as Windows or your phone.']];
   const Theme = (() => {
@@ -2508,11 +2524,11 @@
   function appearance() {
     const p = Theme.get();
     const prev = (t) => `<span class="tprev tp-${t}" aria-hidden="true"><i class="tp-n"></i><i class="tp-l"><b></b><b></b><b></b></i><i class="tp-m"><b></b><b></b><b class="tp-a"></b></i></span>`;
-    modal(`<h3>${ic('palette')} Appearance</h3><p>Choose how Riyeser Link Chat looks for you. It follows you to every PC and phone you sign in on.</p>
+    modal(`<h3>${ic('palette')} Appearance</h3><p>Choose how Riyeser Link Chat looks for you. It follows you to every PC and phone you log in on.</p>
       <div class="tpick" role="radiogroup" aria-label="Theme">${THEMES.map(([k, n, d]) => `<label class="tcard"><input type="radio" name="theme" value="${k}"${p.theme === k ? ' checked' : ''}>
         ${k === 'system' ? `<span class="tprev tp-split" aria-hidden="true">${prev('dark')}${prev('light')}</span>` : prev(k)}<b>${n}</b><small>${d}</small></label>`).join('')}</div>
       <h4 class="ahh">Accent colour</h4><div class="apick" role="radiogroup" aria-label="Accent colour">${ACCENTS.map(([k, n, c]) => `<label class="acc" title="${esc(n)}"><input type="radio" name="accent" value="${k}"${p.accent === k ? ' checked' : ''}><i style="background:${c}"></i><span>${esc(n)}</span></label>`).join('')}</div>
-      <p class="muted small">Sign-in and your Riyeser home page keep Riyeser's own blue.</p>
+      <p class="muted small">Log-in and your Riyeser home page keep Riyeser's own blue.</p>
       <div class="mfoot"><button class="btn p" id="cl">Done</button></div>`, (d, close) => {
       d.querySelector('#cl').onclick = close;
       d.querySelectorAll('input[name=theme]').forEach((r) => r.onchange = () => Theme.set({ theme: r.value }));
@@ -2522,7 +2538,7 @@
 
   // ---- what you folded away: the list's sections (Pinned, Channels, Direct messages, Archived), the details panel, and the
 
-  // ---- the account's pages (Settings, Sign-in and security, My devices, Management) in a simple frame: a top bar with
+  // ---- the account's pages (Settings, Login and security, My devices, Management) in a simple frame: a top bar with
   function render(force) {
     if (!S.nav || !TITLES[S.nav]) { S.nav = null; S.home = true; return renderHome(); }
     S.view = null; tabIcon(false);
@@ -2539,7 +2555,7 @@
     sh.classList.toggle('incc', !!document.querySelector('#mview.cc-host'));   // the Control centre: its own menu
   }
 
-  // The phone's Back button goes from a page back to the Riyeser home instead of leaving riyeser.com/link.
+  // The phone's Back button goes from a page back to the Riyeser home instead of leaving riyeser.com/account.
   const Hist = (() => {
     let stack = []; let applying = false;
     const top = () => stack[stack.length - 1];
@@ -2566,7 +2582,7 @@
 
   // the top bar again, after something it shows changed (the business, join requests, two-step)
   function renderSide() { if (document.getElementById('lkshell')) renderTop(); }
-  const TITLES = { devices: 'My devices', settings: 'Settings', signin: 'Sign-in and security', manage: 'Management' };
+  const TITLES = { devices: 'My devices', settings: 'Settings', signin: 'Login and security', manage: 'Management' };
   // ---- the top bar: logo, business, you
   function renderTop() {
     const el = document.getElementById('lktop'); if (!el) return;
@@ -2612,7 +2628,7 @@
   }
   const closePops = () => document.querySelectorAll('.lk-menu').forEach((x) => x.remove());
 
-  // One tap on your picture: Settings, Management (owners and admins), Help, Riyeser home, Sign out.
+  // One tap on your picture: Settings, Management (owners and admins), Help, Riyeser home, Log out.
   function userMenu(anchor) {
     const me = personOf(S.user.id) || {}; const waiting = isAdmin() ? S.requests.length : 0;
     const html = () => `<div class="mh mhu">${av(S.user.id, me.display_name || 'You')}<span><b>${esc(me.display_name || 'You')}</b><small>${esc(S.user.email || '')}</small></span></div>
@@ -2621,7 +2637,7 @@
       <button class="mi" id="um-help">${ic('help')}<span>Ask Riyeser for help</span></button>
       <button class="mi" id="tohome">${ic('back')}<span>Riyeser home</span></button>
       <button class="mi" id="um-join">${ic('plus')}<span>Join another business</span></button>
-      <button class="mi" id="out">${ic('out')}<span>Sign out</span></button>`;
+      <button class="mi" id="out">${ic('out')}<span>Log out</span></button>`;
     popMenu(anchor, html(), (d, close) => {
       const on = (id, fn) => { const b = d.querySelector(id); if (b) b.onclick = () => { close(); fn(); }; };
       on('#coset', () => setNav('settings')); on('#um-mgmt', () => setNav('manage'));
@@ -2654,7 +2670,7 @@
   const setRow = (icon, title, sub, btn = '') => `<div class="lk-srow">${ic(icon)}<span><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span>${btn}</div>`;
   function viewHtml(k) {
     const me = personOf(S.user.id) || {};
-    if (k === 'devices') return `<p class="lk-sub">The PCs and apps you're signed in on.</p><div class="lk-cards two"><div id="vdesk" hidden></div>${card(`${ic('monitor')} My PCs`, '<div id="vpcs"><p class="muted">Loading…</p></div>')}</div>`;
+    if (k === 'devices') return `<p class="lk-sub">The PCs and apps you're logged in on.</p><div class="lk-cards two"><div id="vdesk" hidden></div>${card(`${ic('monitor')} My PCs`, '<div id="vpcs"><p class="muted">Loading…</p></div>')}</div>`;
     if (k === 'settings') return settingsHtml(me);
     if (k === 'signin') return signinHtml();
     if (k === 'manage') return manageHtml();
@@ -2670,15 +2686,15 @@
         <span><b>${esc(me.display_name || 'You')}</b><small>${esc(S.user.email || '')} · ${esc(role)}</small></span>
         <button class="btn sm" id="set-prof">${ic('edit')} Edit</button><button class="btn sm" id="set-email">Change my email</button></div>`, '', 'setme')}
       ${card('Appearance', setRow('palette', 'Theme and colour', esc(look), '<button class="btn sm" id="set-look">Change</button>'))}
-      ${card('Sign-in and security', `${needs2step() ? '<button class="mfa-nag" id="mfanag">🔐 Owners and admins need <b>two-step sign-in</b> to use Management. <u>Turn it on (2 minutes)</u></button>' : ''}
-        ${setRow('shield', 'Two-step sign-in', twoOn ? `On: your authenticator app${S.ts && S.ts.backup ? `, ${S.ts.backup.left} backup code${S.ts.backup.left === 1 ? '' : 's'} left` : ''}${S.ts && (S.ts.devices || []).length ? `, ${S.ts.devices.length} trusted device${S.ts.devices.length === 1 ? '' : 's'}` : ''}.` : 'Off. Turn it on so a stolen password isn\'t enough.', `<button class="btn sm" id="set-2fa">${twoOn ? 'Manage' : 'Turn on'}</button>`)}
+      ${card('Login and security', `${needs2step() ? '<button class="mfa-nag" id="mfanag">🔐 Owners and admins need <b>two-step log-in</b> to use Management. <u>Turn it on (2 minutes)</u></button>' : ''}
+        ${setRow('shield', 'Two-step log-in', twoOn ? `On: your authenticator app${S.ts && S.ts.backup ? `, ${S.ts.backup.left} backup code${S.ts.backup.left === 1 ? '' : 's'} left` : ''}${S.ts && (S.ts.devices || []).length ? `, ${S.ts.devices.length} trusted device${S.ts.devices.length === 1 ? '' : 's'}` : ''}.` : 'Off. Turn it on so a stolen password isn\'t enough.', `<button class="btn sm" id="set-2fa">${twoOn ? 'Manage' : 'Turn on'}</button>`)}
         ${setRow('lock', 'Password', '', '<button class="btn sm" id="set-pw">Change</button>')}`)}
-      ${card('My devices', setRow('monitor', 'My PCs', 'The PCs and apps you\'re signed in on.', '<button class="btn sm" id="set-dev">Devices</button>'))}
+      ${card('My devices', setRow('monitor', 'My PCs', 'The PCs and apps you\'re logged in on.', '<button class="btn sm" id="set-dev">Devices</button>'))}
       ${card('Company', `${setRow('building', esc(S.team.name), `Company ID <b class="mono">${esc(S.team.company_code || '')}</b>`, `<button class="btn sm" id="inv">${ic('plus')} Invite people</button>${isAdmin() ? '' : '<button class="btn sm" id="set-co">Details</button>'}`)}
         ${canShops() ? setRow(Mgmt.open() ? 'shield' : 'lock', 'Shops', 'Takings, reports and stock at the shops People → Access lets you see.', '<button class="btn sm" id="set-mgmt">Open</button>') : ''}
         ${isAdmin() ? setRow(Mgmt.open() ? 'shield' : 'lock', 'Management', `People, invitations, join requests, branches, security and history.${S.requests.length ? ` <b>${S.requests.length} waiting to join.</b>` : ''}`, '<button class="btn sm" id="set-mgmt">Open</button>') : ''}`)}
       ${card('Help', setRow('help', 'Ask Riyeser for help', 'We usually reply within one business day.', '<button class="btn sm" id="set-help">Ask us</button>'))}
-      <div class="lk-setfoot">${desk ? '' : `<button class="btn" id="tohome">${ic('back')} Riyeser home</button>`}<button class="btn" id="joinother">${ic('plus')} Join another business</button><button class="btn" id="out">${ic('out')} Sign out</button></div></div>`;
+      <div class="lk-setfoot">${desk ? '' : `<button class="btn" id="tohome">${ic('back')} Riyeser home</button>`}<button class="btn" id="joinother">${ic('plus')} Join another business</button><button class="btn" id="out">${ic('out')} Log out</button></div></div>`;
   }
   // Management: locked until a fresh code; then every tool for the business. Owners and admins only.
   function manageHtml() {
@@ -2699,7 +2715,7 @@
   // ---- Control centre (phase 1): Management, laid out like Riyeser Central's. It reuses this page's own tools (People &
   // access, Join requests, Company, Branches, Ring groups, Desk phones, Connections, Security, History, Billing): they
   // are the tiles on its Overview and the buttons in its sections. Nothing new on the server: every change still goes
-  // through the same functions, which check the business, the role and two-step sign-in again.
+  // through the same functions, which check the business, the role and two-step log-in again.
   const CCX = window.RiyeserCC;
   if (CCX && CCX.setIcons) CCX.setIcons((k) => `/assets/icons/${k}.svg`);
   async function loadCc() {
@@ -2713,7 +2729,7 @@
       soft(has('shopsStock') ? api.shopsStock(ws) : Promise.resolve(null)), soft(has('accessOverview') ? api.accessOverview(ws) : Promise.resolve(null))]);
     const link = await soft(has('linkOverview') ? api.linkOverview(ws) : Promise.resolve(null));
     if (isOwner() && S.billing === undefined) await loadBilling().catch(() => {});
-    // easier two-step: the sign-in rules (Security → Sign-in rules) and emailed-code sign-ins to check (Needs you)
+    // easier two-step: the log-in rules (Security → Log-in rules) and emailed-code sign-ins to check (Needs you)
     const [tsAlerts] = await Promise.all([soft(api.tsAlerts && isAdmin() ? api.tsAlerts(ws) : Promise.resolve(null)), tsPolicyLoad()]);
     if (S.team && S.team.id === ws) S.ccData = { ws, devs, lic, hist, tix, acc, inv, seats, at: Date.now(), tsAlerts: Array.isArray(tsAlerts) ? tsAlerts : [],
       shops: shops && Array.isArray(shops.sites) ? { ...shops, today: to, eventsFrom: from, events: Array.isArray(shopEvents) ? shopEvents : [], stock: Array.isArray(shopStock) ? shopStock : [] } : null,
@@ -2759,7 +2775,7 @@
       ${tile('coreq', 'user', 'Join requests', n ? `${n} waiting for you` : 'No one waiting', n ? `<span class="badge">${n}</span>` : '')}
       ${tile('coinfo', 'building', 'Company', 'Business details and Company ID')}
       ${tile('mgbr', 'branch', 'Branches', 'Branch join codes and who\'s in each')}
-      ${tile('cosec', 'shield', 'Security', 'Two-step sign-in and your password')}
+      ${tile('cosec', 'shield', 'Security', 'Two-step log-in and your password')}
       ${tile('cohist', 'clock', 'History', 'Who changed what, and when')}
       </div><p class="cc-p cc-meta lk-mgnote">Admins are for the owner and IT staff. Only the owner can make someone an admin.</p>`;
   }
@@ -2790,8 +2806,8 @@
         if (name === 'lock') { Mgmt.lock(); return true; }
         if (name === 'link') { S.home = true; renderHome(); Hist.move('home'); return true; }   // Riyeser home (the portal)
         // plans, billing, programs and PCs live in Riyeser home (the Riyeser Link Chat program opens it in the browser)
-        if (name === 'home') { if (/Electron/.test(navigator.userAgent)) window.open('https://riyeser.com/link/#cx-billing', '_blank', 'noopener'); else { S.home = true; renderHome(); Hist.move('home'); } return true; }
-        if (name === 'copy') { try { await navigator.clipboard.writeText(data.text || ''); phMsg(data.what === 'link' ? 'Link code copied. Give it to the new PC by phone or text.' : data.what === 'joinlink' ? 'Join link copied. They open it, sign in or make a free account, and you approve them.' : /^https:/.test(data.text || '') ? 'Invitation link copied.' : /^JOIN-/.test(data.text || '') ? 'Join code copied.' : 'Company ID copied.', 'ok'); } catch { /* select it instead */ } return true; }
+        if (name === 'home') { if (/Electron/.test(navigator.userAgent)) window.open('https://riyeser.com/account/#cx-billing', '_blank', 'noopener'); else { S.home = true; renderHome(); Hist.move('home'); } return true; }
+        if (name === 'copy') { try { await navigator.clipboard.writeText(data.text || ''); phMsg(data.what === 'link' ? 'Link code copied. Give it to the new PC by phone or text.' : data.what === 'joinlink' ? 'Join link copied. They open it, log in or make a free account, and you approve them.' : /^https:/.test(data.text || '') ? 'Invitation link copied.' : /^JOIN-/.test(data.text || '') ? 'Join code copied.' : 'Company ID copied.', 'ok'); } catch { /* select it instead */ } return true; }
         if (name === 'invite') { invite(); return true; }
         // shop linking: the QR maker loads the first time a code's QR is shown (it's drawn here, nothing is sent anywhere)
         if ((name === 'link-qr' || name === 'link-print') && !window.qrcode) { await qrSvg('x').catch(() => {}); return false; }
@@ -2799,8 +2815,8 @@
         if (name === 'gethelp') { getHelp(); return true; }
         if (name === 'ticket-open') { const x = ((S.ccData || {}).tix || []).find((y) => y.ref === data.ref); if (x) openTicket(x.id); return true; }
         if (name === 'tool') { if (MG_TOOLS[data.tool]) MG_TOOLS[data.tool](); return true; }
-        // the sign-in rules need a real code from the app: ask for one here, then show the form again
-        if (name === 'twostep-code') { freshCode('To change the sign-in rules, type a code from your authenticator app.', async () => { await tsPolicyLoad(); cc.draw({ keep: true }); }, { appOnly: true }); return true; }
+        // the log-in rules need a real code from the app: ask for one here, then show the form again
+        if (name === 'twostep-code') { freshCode('To change the log-in rules, type a code from your authenticator app.', async () => { await tsPolicyLoad(); cc.draw({ keep: true }); }, { appOnly: true }); return true; }
         // paying uses this page's own, tested flow (Add to my plan, PayPal, bank transfer, receipts)
         if (name === 'bill-add') { addToPlan({}); return true; }
         if (name === 'bill-cancel') { cancelSubscription(); return true; }
@@ -2845,8 +2861,8 @@
     const devs = await api.devices(S.team.id).catch(() => []);
     const mine = (devs || []).filter((d) => d.user_id === S.user.id);
     const pcHtml = mine.length ? mine.map((d) => `<div class="mi"><span class="lk-chic sm">${ic('monitor')}</span><span>${esc(d.device_name || 'A PC')}<small>${esc(d.platform || '')}${d.app_version ? ' · ' + esc(d.app_version) : ''} · seen ${esc(ago(d.last_seen))}</small></span></div>`).join('')
-      : '<p class="muted">No PCs linked yet. A Riyeser program links a PC when you sign in on it.</p>';
-    const vp = el.querySelector('#vpcs'); if (vp) vp.innerHTML = `<div class="lk-mini">${pcHtml}<div class="mi"><span class="lk-chic sm">${ic('monitor')}</span><span>This browser<small>Signed in now</small></span><span class="lk-pill ok">Online</span></div></div>`;
+      : '<p class="muted">No PCs linked yet. A Riyeser program links a PC when you log in on it.</p>';
+    const vp = el.querySelector('#vpcs'); if (vp) vp.innerHTML = `<div class="lk-mini">${pcHtml}<div class="mi"><span class="lk-chic sm">${ic('monitor')}</span><span>This browser<small>Logged in now</small></span><span class="lk-pill ok">Online</span></div></div>`;
   }
 
   // Plan & billing (the owner only): Riyeser home's plan section, with the file storage bar. Later: My Riyeser's Billing.
@@ -2864,7 +2880,7 @@
     document.body.appendChild(d); wire(d, () => d.remove());
   }
   function invite() {
-    const link = () => `${location.origin}/link/?join=${S.team.company_code || S.team.invite_code}`;
+    const link = () => `${location.origin}/account/?join=${S.team.company_code || S.team.invite_code}`;
     const admin = S.team.role === 'owner' || S.team.role === 'admin';
     modal(`<h3>Invite people to ${esc(S.team.name)}</h3><p>Send them this link, or the Company ID <b>${esc(S.team.company_code || '')}</b>. They create a free account and ask to join, then you approve them under 👋 Requests.</p>
       <div class="copyrow"><input id="il" readonly value="${esc(link())}"><button class="btn p" id="cp">Copy</button></div>
@@ -2929,9 +2945,9 @@
       const s = await api.session();
       if (!s) { const gone = S.signedOutNote; S.signedOutNote = false;
         if (AUTH.error) { const why = AUTH.errorText; AUTH.error = ''; clearAuthLink();
-          return gate('in', `<div class="err">${/expired|invalid/i.test(why) || !why ? 'That link has expired or has already been used. Sign in, or press Forgot password? for a new link.' : esc(why)}</div>`); }
+          return gate('in', `<div class="err">${/expired|invalid/i.test(why) || !why ? 'That link has expired or has already been used. Log in, or press Forgot password? for a new link.' : esc(why)}</div>`); }
         if (params.has('contact')) return contactForm();
-        return gate(params.has('signup') ? 'up' : 'in', gone ? '<div class="err">That sign-in has ended (the account may have been removed). Sign in again, or create a new account.</div>' : ''); }
+        return gate(params.has('signup') ? 'up' : 'in', gone ? '<div class="err">That log-in has ended (the account may have been removed). Log in again, or create a new account.</div>' : ''); }
       S.user = s.user; Theme.fromAccount(S.user);
       S.home = true;
       const [still, lv, teams, tsReq] = await Promise.all([api.stillThere(), api.aal().catch(() => ({ currentLevel: 'aal1', nextLevel: 'aal1' })), api.teams(S.user.id).catch((e) => e),
@@ -2939,7 +2955,7 @@
       if (!still) return start();
       S.aal = lv.currentLevel; S.tsOff = tsReq === false;
       if (!S.tsOff && lv.nextLevel === 'aal2' && lv.currentLevel !== 'aal2') {
-        // easier two-step: this sign-in may already be unlocked (a reload), or this browser is trusted inside its window
+        // easier two-step: this log-in may already be unlocked (a reload), or this browser is trusted inside its window
         const st = await tsLoad();
         if (st && st.via) { S.grant = st.via; S.grantUntil = st.until; } else if (!(await TS.tryDevice())) return codeScreen();
       }
@@ -2979,7 +2995,7 @@
       let last = null; try { last = localStorage.getItem('riyeser.team.last'); } catch { /* private mode */ }
       await loadTeam(S.teams.some((t) => t.id === last) ? last : S.teams[0].id);
       if (goneNote) phMsg(goneNote.replace(/<\/?div[^>]*>/g, ''), 'warn');
-      // S7: the link in "… asked to join" emails opens Join requests (two-step sign-in first)
+      // S7: the link in "… asked to join" emails opens Join requests (two-step log-in first)
       if (params.has('requests') && isAdmin()) { dropParams('requests'); if (!S.home) setNav('manage'); mg(joinRequests)(); }
       tsAfterNote();
     } catch (e) { $app.className = 'acct'; $app.innerHTML = `<div class="gate"><div class="gcard"><div class="glogo">${wordmark()}</div><div class="err">${esc(plainError(e))}</div><button class="btn p w" onclick="location.reload()">Try again</button></div></div>`; }

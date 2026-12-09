@@ -1,4 +1,4 @@
-// No programs and no Riyeser Link Chat while Riyeser is rebuilt (owner, 9 Dec 2026). Checks, in the demo: signing in
+// No programs and no Riyeser Link Chat while Riyeser is rebuilt (owner, 9 Dec 2026). Checks, in the demo: logging in
 // opens the account home (welcome, "New Riyeser apps are on the way", Account, Help) with no plans, applications,
 // downloads, Billing or Apps; ?chat and the chat views go back to the home; sign-up doesn't offer a trial; the Control
 // centre has no Applications, Billing or Shops; HQ has no Products & pricing, Downloads or Products workspace.
@@ -15,13 +15,13 @@ const BASE = process.env.LINK_BASE || 'http://127.0.0.1:8090';
   const NO_APPS = /Applications for your computer|Your applications|Download for Windows|Business Suite|Pro Tools|Start free trial|Get Riyeser Central|Riyeser Link Chat/;
   try {
     const pg = await open('/link/?demo');
-    await check('signing in opens the account home, not chat', async () => { assert.ok(!(await pg.$('#lkshell'))); assert.ok(await pg.isVisible('.pt .pt-app')); assert.ok(await pg.isVisible('.pt-nav[href="#account"]')); });   // the customer portal, on My Apps
+    await check('logging in opens the account home, not chat', async () => { assert.ok(!(await pg.$('#lkshell'))); assert.ok(await pg.isVisible('.pt .pt-app')); assert.ok(await pg.isVisible('.pt-nav[href="#account"]')); });   // the customer portal, on My Apps
     await check('no plans, applications, downloads or chat on the home', async () => { const t = await pg.evaluate(() => document.body.innerText); assert.ok(!NO_APPS.test(t), (t.match(NO_APPS) || [])[0]); });
     await check('My Apps: each product with its trial state, Open and a download', async () => {
       await pg.waitForSelector('.pt-app[data-app]');
       assert.deepEqual(await pg.$$eval('.pt-app[data-app]', (a) => a.map((x) => x.dataset.app)), ['invoices', 'pos']);
-      const t = await pg.innerText('.pt-apps'); assert.ok(/Free trial: 21 days left/.test(t), t); assert.ok(/Download it, then sign in to it/.test(t), t);
-      assert.equal(await pg.getAttribute('.pt-app[data-app=invoices] a.btn.p', 'href'), '/invoices/');
+      const t = await pg.innerText('.pt-apps'); assert.ok(/Free trial: 21 days left/.test(t), t); assert.ok(/Download it, then log in to it/.test(t), t);
+      assert.equal(await pg.getAttribute('.pt-app[data-app=invoices] a.btn.p', 'href'), '/invoices/?ws=w-demo');
       assert.equal(await pg.getAttribute('.pt-app[data-app=pos] a.pt-more', 'href'), '/products/pos.html'); });
     await check('menu: My Apps, Team, Billing, Refunds, Access codes, Support, Account (no chat)', async () => assert.deepEqual(await pg.$$eval('.pt-nav > span:first-of-type', (a) => a.map((x) => x.textContent.trim())), ['My Apps', 'Team', 'Billing', 'Refunds', 'Access codes', 'Support', 'Account']));
     await check('no Apps or Billing sections', async () => { assert.ok(!(await pg.$('#cx-apps'))); assert.ok(!(await pg.$('#cx-billing'))); });

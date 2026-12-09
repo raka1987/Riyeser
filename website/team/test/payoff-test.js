@@ -1,5 +1,5 @@
 // OWNER-PAYOFF: which ways to pay "Add to my plan" offers, against a pretend Supabase and a pretend paypal function that
-// answers like the deployed one (status with the person's sign-in; sandbox = practice mode, for HQ's owner only):
+// answers like the deployed one (status with the person's log-in; sandbox = practice mode, for HQ's owner only):
 //   a customer while PayPal is in sandbox: no PayPal button (bank transfer if the details are in)
 //   the owner (HQ, licences.manage) in sandbox: "Pay with PayPal (practice: only you see this)"
 //   live mode: "Pay with PayPal" for everyone
@@ -14,7 +14,7 @@ const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
 async function open(b, errs, opts) {
   const st = { statusAuth: [] };
   const pg = await b.newPage({ viewport: { width: 1200, height: 900 } }); pg.on('pageerror', (e) => errs.push(e.message));
-  await pg.route('**/link/config.js*', (r) => r.fulfill({ contentType: 'text/javascript', body: 'window.RIYESER_TEAM={supabaseUrl:"https://fake.supabase.test",supabaseKey:"sb_publishable_test"};' }));
+  await pg.route('**/{link,account}/config.js*', (r) => r.fulfill({ contentType: 'text/javascript', body: 'window.RIYESER_TEAM={supabaseUrl:"https://fake.supabase.test",supabaseKey:"sb_publishable_test"};' }));
   const user = { id: 'aaaaaaaa-0000-4000-8000-000000000001', email: opts.hq ? 'owner@riyeser.test' : 'alex@sample.test', aud: 'authenticated', role: 'authenticated' };
   const token = opts.hq ? 'hq.owner.token' : 'customer.x.y';
   await pg.route('https://fake.supabase.test/**', (r) => {
@@ -50,7 +50,7 @@ async function open(b, errs, opts) {
   const b = await chromium.launch(); const errs = [];
   let x = await open(b, errs, { mode: 'sandbox', bank: true });
   check(!x.paypal && x.bank && !x.soon, 'a customer in sandbox: no PayPal button, bank transfer (details are in)');
-  check(x.st.statusAuth.some((a) => a === 'Bearer customer.x.y'), 'status is asked with the person\'s sign-in');
+  check(x.st.statusAuth.some((a) => a === 'Bearer customer.x.y'), 'status is asked with the person\'s log-in');
   await x.pg.close();
   x = await open(b, errs, { mode: 'sandbox', bank: false });
   check(!x.paypal && !x.bank && /Online payments are opening soon\. Your free trial runs until .+, so there's nothing to pay yet\./.test(x.soon), `a customer in sandbox, no bank details: no buttons, "${x.soon}"`);

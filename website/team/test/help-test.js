@@ -1,8 +1,8 @@
 // Help requests and refunds on Riyeser home, against a pretend Supabase:
-//  1. riyeser.com/link/?help opens "Get help" straight after sign-in; the request is sent; Riyeser replies; the customer reads it and replies.
+//  1. riyeser.com/link/?help opens "Get help" straight after log-in; the request is sent; Riyeser replies; the customer reads it and replies.
 //  2. An owner asks for a refund; it shows under "Your refund requests".
 //  3. Before team-chat.sql is re-run (the new functions are missing): nothing breaks, the new parts hide, Get help points to the Help Centre.
-//  4. A closed business: a plain message at sign-in.
+//  4. A closed business: a plain message at log-in.
 //  5. A message Riyeser started (HQ's "Message customer") shows as "Message from Riyeser" and can be answered; "Your details" (name, phone) can be changed.
 //  6. Report an issue (product, what happened, work blocked, an optional DG- reference; no logs); "We'll update you by";
 //     Still having an issue; Confirm fixed, then "How did we do?" (1 to 5, optional comment); ?help#T-… (the email link) opens the request.
@@ -17,7 +17,7 @@ const NEW_RPCS = ['touch_activity', 'my_closed_businesses', 'my_tickets', 'my_ti
 
 async function fakeServer(page, opts = {}) {
   const st = { tickets: [], refunds: [], calls: [], staffReplied: false };
-  await page.route('**/link/config.js*', (r) => r.fulfill({ contentType: 'text/javascript', body: 'window.RIYESER_TEAM={supabaseUrl:"https://fake.supabase.test",supabaseKey:"sb_publishable_test"};' }));
+  await page.route('**/{link,account}/config.js*', (r) => r.fulfill({ contentType: 'text/javascript', body: 'window.RIYESER_TEAM={supabaseUrl:"https://fake.supabase.test",supabaseKey:"sb_publishable_test"};' }));
   await page.route('https://fake.supabase.test/**', async (r) => {
     const u = new URL(r.request().url()); const m = r.request().method(); const fn = u.pathname.replace('/rest/v1/rpc/', '');
     const json = (body, status = 200) => r.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) });
@@ -64,7 +64,7 @@ const signIn = async (pg, url) => { await pg.goto(url); await pg.waitForSelector
 
 (async () => {
   const b = await chromium.launch(); const errs = []; const out = process.argv[2] || '.';
-  // 1. ?help after sign-in
+  // 1. ?help after log-in
   const pg = await b.newPage({ viewport: { width: 1280, height: 900 } }); pg.on('pageerror', (e) => errs.push(e.message));
   const st = await fakeServer(pg);
   await signIn(pg, BASE + '/link/?help'); await pg.waitForSelector('#ghf');
@@ -138,7 +138,7 @@ const signIn = async (pg, url) => { await pg.goto(url); await pg.waitForSelector
   await pg.click('#rtf .starpick label:nth-child(4)'); await pg.fill('#rtf [name=comment]', 'Quick and clear, thanks'); await pg.click('#rtf .btn.p'); await pg.waitForSelector('#rated');
   console.log('rated:', await txt('#rated'), JSON.stringify(st.lastRate)); check(st.lastRate.stars === 4 && st.lastRate.comment === 'Quick and clear, thanks', 'rating and comment stored');
   await pg.click('#cl');
-  // the email's link: riyeser.com/link/?help#T-… opens that request after sign-in
+  // the email's link: riyeser.com/link/?help#T-… opens that request after log-in
   const p6 = await b.newPage({ viewport: { width: 1280, height: 900 } }); p6.on('pageerror', (e) => errs.push('email link: ' + e.message));
   const s6 = await fakeServer(p6); s6.tickets.push({ id: 't7', ref: 'T-10250', subject: 'Leave balance not updating', status: 'waiting_customer', mine: true, fresh: true, product: 'payroll', created_at: new Date().toISOString(), updated_at: new Date().toISOString(), first: 'Leave didn\'t change.' });
   await signIn(p6, BASE + '/link/?help#T-10250'); await p6.waitForSelector('.tconv');

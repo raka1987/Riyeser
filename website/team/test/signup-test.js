@@ -1,9 +1,9 @@
 // Start your free trial (customer experience brief, 2 Dec 2026), against a pretend server:
 //   A01: the page asks only for full name, email, password, country and the terms (owner: no plan at sign-up; they choose
-//        what to try once signed in); nothing about a plan, business, tax, phone, address, card or computer.
+//        what to try once logged in); nothing about a plan, business, tax, phone, address, card or computer.
 //   "Due today US$0.00" with the price after the trial, per business/month; the eye and strength meter; plain messages
-//   for each missing field; an email that already has an account goes to Sign in; "Confirm your email" with Resend.
-//   After confirming and signing in: provision_signup (the server sets up one business, once) -> the account home.
+//   for each missing field; an email that already has an account goes to Log in; "Confirm your email" with Resend.
+//   After confirming and logging in: provision_signup (the server sets up one business, once) -> the account home.
 //   A06: works at 320 px with no sideways scroll; every field has a label.
 // Run: build the site, serve website/public on port 8090, then `node website/team/test/signup-test.js`.
 const { chromium } = require('playwright');
@@ -14,7 +14,7 @@ const BASE = process.env.LINK_BASE || 'http://127.0.0.1:8090';
   const user = { id: 'aaaaaaaa-0000-4000-8000-000000000021', email: 'new.owner@sample.test', aud: 'authenticated', role: 'authenticated', user_metadata: {}, identities: [{ id: 'i1' }] };
   const fake = async (pg, opts = {}) => {
     const seen = { signup: null, provision: 0, resend: 0 };
-    await pg.route('**/link/config.js*', (r) => r.fulfill({ contentType: 'text/javascript', body: 'window.RIYESER_TEAM={supabaseUrl:"https://fake.supabase.test",supabaseKey:"sb_publishable_test"};' }));
+    await pg.route('**/{link,account}/config.js*', (r) => r.fulfill({ contentType: 'text/javascript', body: 'window.RIYESER_TEAM={supabaseUrl:"https://fake.supabase.test",supabaseKey:"sb_publishable_test"};' }));
     await pg.route('https://fake.supabase.test/**', async (r) => {
       const u = new URL(r.request().url()); const h = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
       const json = (body, status = 200) => r.fulfill({ status, contentType: 'application/json', headers: h, body: JSON.stringify(body) });
@@ -73,7 +73,7 @@ const BASE = process.env.LINK_BASE || 'http://127.0.0.1:8090';
   check(/new\.owner@sample\.test/.test(await pg.textContent('#checkmail')) && /choose what to try/.test(await pg.textContent('#checkmail')), 'Confirm your email: says where, and what comes next');
   await pg.click('#cmresend'); await pg.waitForSelector('#checkmail .ok'); check(seen.resend === 1, 'Send the email again');
   await pg.click('#cmresend'); await pg.waitForSelector('#checkmail .warn'); check(seen.resend === 1, 'not twice in a minute');
-  // ---- after confirming: sign in -> the server sets up one business -> the account home
+  // ---- after confirming: log in -> the server sets up one business -> the account home
   await pg.click('#cmin'); await pg.fill('[name=password]', 'A-much-better-pass-2026'); await pg.click('button[type=submit]');
   await pg.waitForSelector('#cxhome', { timeout: 10000 });
   check(seen.provision === 1, 'provision_signup set it up (once)');
@@ -101,7 +101,7 @@ const BASE = process.env.LINK_BASE || 'http://127.0.0.1:8090';
   await pg.goto(BASE + '/link/?signup'); await pg.waitForSelector('#gf');
   await pg.fill('[name=you]', 'Ana'); await pg.fill('[name=email]', 'taken@sample.test'); await pg.fill('[name=password]', 'A-much-better-pass-2026');
   await pg.selectOption('[name=country]', 'Fiji'); await pg.check('[name=terms]'); await pg.click('button[type=submit]');
-  await pg.waitForSelector('.warn'); check(/already has a Riyeser account/.test(await pg.textContent('.warn')) && (await pg.inputValue('[name=email]')) === 'taken@sample.test', 'a taken email: sign in, or reset the password');
+  await pg.waitForSelector('.warn'); check(/already has a Riyeser account/.test(await pg.textContent('.warn')) && (await pg.inputValue('[name=email]')) === 'taken@sample.test', 'a taken email: log in, or reset the password');
   await pg.close();
 
   // ---- 320 px phone: fits, every control labelled (a program's button, ?add=pos, still opens the same generic sign-up)

@@ -1,4 +1,4 @@
-// Two-step sign-in off for customers (owner, 7 Dec 2026; team-chat.sql two_step_required() = false), on riyeser.com/link
+// Two-step log-in off for customers (owner, 7 Dec 2026; team-chat.sql two_step_required() = false), on riyeser.com/link
 // (Playwright, the demo with the switch off): Management opens without a code, there's no "turn on two-step" nag, and
 // the switch on (the demo's normal state) still asks for the code. 1366x768 and 390 wide: no sideways scroll.
 // Build the site (node website/build-combined.mjs), serve website/public on port 8090, then: node two-step-off-ui-test.js

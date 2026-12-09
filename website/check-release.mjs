@@ -25,6 +25,7 @@ if (!existsSync(ROOT)) { console.error(`No build at ${ROOT}: run node website/bu
 const ROUTES = {
   '/': ['index.html', 'terms.html', 'sitemap.xml', 'robots.txt', '404.html', 'status/index.html'],
   '/hq/': ['hq/index.html', 'hq/hq.js', 'hq/hq.css'],
+  '/account/': ['account/index.html', 'account/team.js', 'account/config.js'],
   '/link/': ['link/index.html', 'link/team.js', 'link/config.js'],
   '/team/': ['team/index.html', 'team/team.js', 'team/config.js'],
 };

@@ -16,7 +16,7 @@ const pages = [];
 })(ROOT, '');
 pages.sort();
 const limit = +process.env.LIMIT || pages.length;
-const urls = pages.slice(0, limit).concat(['/hq/?demo', '/hq/?demo&v2=1', '/team/', '/link/']);
+const urls = pages.slice(0, limit).concat(['/hq/?demo', '/hq/?demo&v2=1', '/team/', '/account/']);
 (async () => {
   const b = await chromium.launch(); const bad = [];
   for (const [w, scale, label] of [[390, 1, '390px'], [640, 2, '200% zoom']]) {

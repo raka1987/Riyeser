@@ -10,7 +10,7 @@
 //   /status/              the public service status page
 //   versions.json         program versions in the newest release
 //   assets/catalogue.json the product list HQ reads (empty for now)
-//   /link/, /team/, /hq/  added by build-combined.mjs, unchanged
+//   /account/ (and /link/, /team/ forwarding to it), /hq/  added by build-combined.mjs, unchanged
 import { mkdirSync, writeFileSync, cpSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -44,9 +44,9 @@ g:a[0]=='Australia'?a[0]:a[0]=='Pacific'?Z[a[1]]||'Pacific':/^(Asia|Europe|Afric
 var E=function(k,pr){fetch('${url}/rest/v1/rpc/track_event',{method:'POST',keepalive:true,headers:{apikey:'${key}','Content-Type':'application/json'},body:JSON.stringify({s:s,k:k,pr:pr||null,p:L.pathname})}).catch(function(){})};
 document.addEventListener('click',function(ev){try{var t=ev.target.closest&&ev.target.closest('a[href]');if(!t)return;var x=new URL(t.href,L.href),m,ad=x.searchParams.get('add');
 if(m=/\/download\/([a-z0-9-]+)\.html$/.exec(x.pathname)||/\/functions\/v1\/download\/([a-z0-9-]+)/.exec(x.pathname))E('download_click',m[1]);
-else if(/\/link\/$/.test(x.pathname)&&x.searchParams.has('buy'))E('buy_click',(ad||'').split(',')[0]);
-else if(/\/link\/$/.test(x.pathname)&&x.searchParams.has('signup'))E('trial_click',(ad||'').split(',')[0]);
-else if(/\/link\/$/.test(x.pathname)&&x.searchParams.has('contact')||x.protocol=='mailto:')E('contact_click')}catch(e){}},true)}catch(e){}})()</script>`; })();
+else if(/\/(link|account)\/$/.test(x.pathname)&&x.searchParams.has('buy'))E('buy_click',(ad||'').split(',')[0]);
+else if(/\/(link|account)\/$/.test(x.pathname)&&x.searchParams.has('signup'))E('trial_click',(ad||'').split(',')[0]);
+else if(/\/(link|account)\/$/.test(x.pathname)&&x.searchParams.has('contact')||x.protocol=='mailto:')E('contact_click')}catch(e){}},true)}catch(e){}})()</script>`; })();
 
 // GitHub's API (the download buttons find the newest installer). Nothing else may load or run. (frame-ancestors and
 // the other headers can't be set from a <meta>: they belong in Cloudflare, see F16.)
@@ -97,7 +97,7 @@ const verifyTags = () => (VERIFY.google ? `<meta name="google-site-verification"
 
 // ---------- the pages: home, a page per product, pricing, terms (products from content/products.mjs) ----------
 const RELEASES = 'https://github.com/raka1987/riyeser-downloads/releases/latest/download';
-const SIGNUP = 'link/?signup';
+const SIGNUP = 'account/?signup';
 const usd = (n) => `US$${Number(n) % 1 ? Number(n).toFixed(2) : Number(n)}`;
 // Free trial on the website (owner, 8 Dec 2026: "30 days no questions asked", for Invoices and POS).
 const TRIAL = '30 days';
@@ -143,11 +143,11 @@ ${home ? verifyTags() : ''}${iconLinks(up)}
 <a class="skip" href="#main">Skip to the content</a>
 <header class="top"><div class="wrap"><a class="logo" href="${up || './'}" aria-label="Riyeser home"><img src="${up}assets/logo-wordmark.svg" alt="Riyeser" width="103" height="32"></a>
 <nav aria-label="Main">${nav.map(([h, l, k]) => { const p = ON.find((x) => x.id === k); return `<a href="${h}"${k === active ? ' aria-current="page"' : ''}>${p ? `<img src="${up}assets/icons/${p.icon}.svg" alt="" width="20" height="20">` : ''}${l}</a>`; }).join('')}</nav>
-<div class="acts"><a class="btn sm rnd signin" href="${up}link/">${ic('user')}<span>Sign in</span></a><a class="btn p sm rnd" href="${up}${SIGNUP}">Start free</a>
-<details class="mnav"><summary aria-label="Menu"><span></span></summary><div class="mpanel">${nav.map(([h, l, k]) => `<a href="${h}"${k === active ? ' aria-current="page"' : ''}>${l}</a>`).join('')}<a href="${up}link/">Sign in to your account</a><a class="btn p" href="${up}${SIGNUP}">Start free for ${TRIAL}</a></div></details></div></div></header>
+<div class="acts"><a class="btn sm rnd signin" href="${up}account/">${ic('user')}<span>Log in</span></a><a class="btn p sm rnd" href="${up}${SIGNUP}">Start free</a>
+<details class="mnav"><summary aria-label="Menu"><span></span></summary><div class="mpanel">${nav.map(([h, l, k]) => `<a href="${h}"${k === active ? ' aria-current="page"' : ''}>${l}</a>`).join('')}<a href="${up}account/">Log in to your account</a><a class="btn p" href="${up}${SIGNUP}">Start free for ${TRIAL}</a></div></details></div></div></header>
 <main id="main">${body(up)}</main>
 <footer class="foot"><div class="wrap"><img src="${up}assets/logo-wordmark.svg" alt="Riyeser" width="84" height="26">
-<nav aria-label="Footer">${ON.map((p) => `<a href="${up}products/${p.id}.html">${p.name}</a>`).join('')}<a href="${up}pricing.html">Pricing</a><a href="${up}link/">Sign in</a><a href="${up}status/">Service status</a><a href="${up}terms.html">Terms</a><a href="mailto:${EMAIL}">${EMAIL}</a></nav>
+<nav aria-label="Footer">${ON.map((p) => `<a href="${up}products/${p.id}.html">${p.name}</a>`).join('')}<a href="${up}pricing.html">Pricing</a><a href="${up}account/">Log in</a><a href="${up}status/">Service status</a><a href="${up}terms.html">Terms</a><a href="mailto:${EMAIL}">${EMAIL}</a></nav>
 <span>© ${new Date().getFullYear()} Riyeser</span></div></footer>
 ${TRAFFIC}
 </body>
@@ -176,22 +176,22 @@ const plans = (up, list = available()) => `<div class="plans">${list.map((p) => 
 const FAQ = [
   ['Do I need a card to try it?', `No. Every product is free for ${TRIAL}, no questions asked. You only pay if you decide to keep using it.`],
   ['What does the price include?', 'Invoices: one business and the number of users shown. POS: each terminal (till), with as many cashiers as you like. Updates and support are included. Prices are in US dollars a month, wherever you are.'],
-  ['Can I use Invoices and POS together?', 'Yes. Each is priced on its own, so you only pay for what you use, and both sign in with the same Riyeser account.'],
+  ['Can I use Invoices and POS together?', 'Yes. Each is priced on its own, so you only pay for what you use, and both log in with the same Riyeser account.'],
   ['Does it work offline?', 'Yes. The Windows programs keep your records on your PC and keep working without the internet. Invoices can also show the same records on your phone and in a browser when you turn on Online access.'],
   ['Which countries does it work in?', 'Anywhere. It’s set up for GST, VAT and sales tax, local currencies, addresses and bank details in Australia, New Zealand, the United Kingdom, Ireland, the United States, Canada, Singapore, South Africa, the United Arab Emirates, Fiji, Papua New Guinea and Samoa, and you can set your own tax rates for any other country.'],
-  ['What about the other Riyeser programs?', 'We’re rebuilding Riyeser one product at a time: Invoices and POS are ready, and more will follow. If you already use Riyeser, you can still sign in to your account.'],
+  ['What about the other Riyeser programs?', 'We’re rebuilding Riyeser one product at a time: Invoices and POS are ready, and more will follow. If you already use Riyeser, you can still log in to your account.'],
 ];
 const faqHtml = () => `<div class="faq">${FAQ.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}</div>`;
 const band = (up) => `<section class="band"><div class="wrap"><h2>Start free today</h2><p>${TRIAL} free. No card. Cancel any time.</p><div class="cta"><a class="btn p big" href="${up}${SIGNUP}">Start free</a><a class="btn big ghostw" href="mailto:${EMAIL}">Talk to us</a></div></div></section>`;
 
 // Home (owner, 10 Dec 2026: "a clean modern layout", approved from the design canvas): a centred hero with Start free and
-// Sign in, a screenshot with a tab per product, a card per product in its colour, three reasons, the prices on a navy
+// Log in, a screenshot with a tab per product, a card per product in its colour, three reasons, the prices on a navy
 // band, questions and a last call. Every product comes from content/products.mjs.
-const SIGNIN = 'link/';
+const SIGNIN = 'account/';
 const REASONS = [
   ['globe', 'Made for anywhere', 'GST, VAT or sales tax, in your currency. Prices in US dollars, the same everywhere.'],
   ['win', 'Your records on your PC', 'The Windows apps keep working offline. Your data stays with you.'],
-  ['shield', 'One account for everything', 'Sign in once. Add your team, choose who uses which app, and see your billing in one place.'],
+  ['shield', 'One account for everything', 'Log in once. Add your team, choose who uses which app, and see your billing in one place.'],
 ];
 const [P1] = available();
 page({ path: 'index.html', home: true, title: `Riyeser: ${available().map((p) => p.name).join(' and ')} for small businesses`,
@@ -200,7 +200,7 @@ page({ path: 'index.html', home: true, title: `Riyeser: ${available().map((p) =>
   <span class="nbadge"><b>New</b>${available().map((p) => esc(p.name)).join(' and ')}, rebuilt from the ground up</span>
   <h1>Run your business.<br><span>Not your software.</span></h1>
   <p class="nlead">Simple apps for small businesses anywhere. ${available().map((p) => `<b>${esc(p.name)}</b>: ${esc(p.tagline.charAt(0).toLowerCase() + p.tagline.slice(1))}`).join(' ')} Each has its own fair price.</p>
-  <div class="ncta"><a class="btn p big rnd" href="${up}${SIGNUP}">Start free for ${TRIAL} ${ic('arrow')}</a><a class="btn big rnd" href="${up}${SIGNIN}">Sign in to your account</a></div>
+  <div class="ncta"><a class="btn p big rnd" href="${up}${SIGNUP}">Start free for ${TRIAL} ${ic('arrow')}</a><a class="btn big rnd" href="${up}${SIGNIN}">Log in to your account</a></div>
   <p class="fine">No card needed · Cancel any time · Works offline on Windows</p></div></section>
 
   <section class="nshow"><style>${available().map((p) => `#show-${p.id}:checked~.nframe [data-show="${p.id}"]{display:block}#show-${p.id}:checked~.ntabs label[for="show-${p.id}"]{background:var(--navy);border-color:var(--navy);color:#fff}#show-${p.id}:focus-visible~.ntabs label[for="show-${p.id}"]{outline:3px solid #93b4ff;outline-offset:2px}`).join('')}</style><div class="wrap">
@@ -222,8 +222,8 @@ page({ path: 'index.html', home: true, title: `Riyeser: ${available().map((p) =>
   <div class="nrows">${available().map((p) => `<a class="nrow" href="${up}products/${p.id}.html"><div><b>${esc(p.name)}</b><small>${esc(p.per === 'terminal' ? who(p) : `${p.users} users included`)}</small></div><div class="r"><b>${usd(p.price)}</b><small>a month${p.per === 'terminal' ? ' per till' : ''}</small></div></a>`).join('')}</div></div></div></section>
 
   <section class="nsec" id="faq"><div class="wrap narrow"><h2 class="ctr">Questions</h2>${faqHtml()}</div></section>
-  <section class="nsec nend"><div class="wrap"><h2>Ready when you are.</h2><p>Create your account in a minute. Already with us? Sign in.</p>
-  <div class="ncta"><a class="btn p big rnd" href="${up}${SIGNUP}">Start free</a><a class="btn big rnd" href="${up}${SIGNIN}">Sign in</a></div></div></section>` });
+  <section class="nsec nend"><div class="wrap"><h2>Ready when you are.</h2><p>Create your account in a minute. Already with us? Log in.</p>
+  <div class="ncta"><a class="btn p big rnd" href="${up}${SIGNUP}">Start free</a><a class="btn big rnd" href="${up}${SIGNIN}">Log in</a></div></div></section>` });
 
 // A page per available product, in its colour, with a section menu and the other products at the end.
 for (const p of available()) page({ path: `products/${p.id}.html`, active: p.id, title: `Riyeser ${p.name}: ${p.tagline.replace(/\.$/, '')}`,

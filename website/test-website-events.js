@@ -13,9 +13,9 @@ let failed = 0; const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL
   await pg.goto('http://riyeser.com/programs/pos.html'); await pg.waitForTimeout(500);
   const click = async (sel) => { await pg.evaluate((sel) => { const a = document.querySelector(sel); if (!a) throw new Error('no ' + sel); a.addEventListener('click', (e) => e.preventDefault(), { once: true }); a.click(); }, sel); await pg.waitForTimeout(250); };
   await click('a[href*="download/pos.html"]');
-  await click('a[href*="/link/?signup&add="]');   // a program's Start your free trial (the header's has no program)
+  await click('a[href*="/account/?signup&add="]');   // a program's Start your free trial (the header's has no program)
   await pg.goto('http://riyeser.com/pricing.html'); await pg.waitForTimeout(400); await click('#calcpay');
-  await click('a[href*="/link/?contact"]');
+  await click('a[href*="/account/?contact"]');
   const got = sent.map(([u, b]) => u + ':' + (b.k || 'visit') + ':' + (b.pr || ''));
   const want = ['track_visit:visit:', 'track_event:download_click:pos', 'track_event:trial_click:pos', 'track_visit:visit:', 'track_event:buy_click:basic', 'track_event:contact_click:'];
   check(JSON.stringify(got) === JSON.stringify(want), 'page views and button presses are sent, each with its kind and product: ' + got.join(', '));

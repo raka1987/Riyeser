@@ -85,8 +85,8 @@ const layout = () => {
     for (const [id, re] of [['coppl', /People & access/], ['coreq', /Join requests/], ['coinfo', /Company ID/], ['mgbr', /Branches/], ['cohist', /Change history/]]) {
       await pg.click(`#${id}`); await pg.waitForSelector('.modal .mcard'); assert.match(await pg.textContent('.modal .mcard'), re, id); await pg.click('.modal #cl, .modal .mfoot .btn'); await pg.waitForTimeout(100);
       await pg.evaluate(() => document.querySelectorAll('.modal').forEach((m) => m.remove())); }
-    // Security (easier two-step): your own Settings → Sign-in and security page, then back to Management
-    await pg.click('#cosec'); await pg.waitForSelector('#mview[data-view=signin] .ts-page'); assert.match(await pg.textContent('#mview'), /Two-step sign-in/, 'cosec');
+    // Security (easier two-step): your own Settings → Login and security page, then back to Management
+    await pg.click('#cosec'); await pg.waitForSelector('#mview[data-view=signin] .ts-page'); assert.match(await pg.textContent('#mview'), /Two-step log-in/, 'cosec');
     await pg.evaluate(() => window.RiyeserTeam.setNav('manage')); await pg.waitForSelector('#mgopen .cc-ph h1');
     for (const [sec, tab, tool, sel] of [['communications', 'overview', 'phones', '#phback']]) {
       await go(pg, sec, tab); await pg.click(`#mgopen [data-cc-act="tool"][data-tool="${tool}"]`); await pg.waitForSelector(sel);
@@ -141,7 +141,7 @@ const layout = () => {
     // 8. keyboard: the menu with the arrows, tabs with left and right, a visible focus
     await pg.focus('#mgopen .cc-menu button.on'); await pg.keyboard.press('ArrowDown'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(150); assert.strictEqual(await h1(pg), 'Communications');   // from People, the next one down
     await go(pg, 'security', 'overview'); await pg.focus('#mgopen .cc-tab.on'); await pg.keyboard.press('ArrowRight'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(150);
-    assert.strictEqual(await pg.evaluate(() => document.querySelector('#mgopen').dataset.tab), 'signin');   // the next tab: Sign-in rules (easier two-step)
+    assert.strictEqual(await pg.evaluate(() => document.querySelector('#mgopen').dataset.tab), 'signin');   // the next tab: Log-in rules (easier two-step)
     // 9. Lock now empties it
     await pg.click('#mgopen .cc-foot [data-cc-act="lock"]'); await pg.waitForSelector('#mglocked'); assert.ok(!(await pg.$('.cc-root')), 'Lock now: nothing left on the page');
     console.log('people, join requests, read-only phones, keyboard, lock: ok'); await pg.close(); }

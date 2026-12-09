@@ -31,7 +31,7 @@ const REAL = { ...PRACTICE, id: 'l1', ref: 'RI-10009', paypal_env: 'live', pract
 async function open(b, errs, opts = {}) {
   const st = { calls: [], subscribes: [], quotes: [], cancels: 0 };
   const pg = await b.newPage({ viewport: { width: opts.width || 1366, height: 900 }, deviceScaleFactor: 1 }); pg.on('pageerror', (e) => errs.push(e.message));
-  await pg.route('**/link/config.js*', (r) => r.fulfill({ contentType: 'text/javascript', body: 'window.RIYESER_TEAM={supabaseUrl:"https://fake.supabase.test",supabaseKey:"sb_publishable_test"};' }));
+  await pg.route('**/{link,account}/config.js*', (r) => r.fulfill({ contentType: 'text/javascript', body: 'window.RIYESER_TEAM={supabaseUrl:"https://fake.supabase.test",supabaseKey:"sb_publishable_test"};' }));
   await pg.route('https://fake.supabase.test/**', async (r) => {
     const u = new URL(r.request().url()); const p = u.pathname; const m = r.request().method();
     const json = (body, status = 200) => r.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) });

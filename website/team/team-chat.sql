@@ -816,7 +816,7 @@ begin
     for o in select user_id from members where workspace_id = ws and role in ('owner', 'admin') loop
       perform queue_email(o, null, 'join_request', left(trim(your_name), 80) || ' asked to join ' || nm || ' on Riyeser',
         who || ' asked to join ' || nm || ' on Riyeser.' || coalesce(E'\nTheir note: ' || nullif(trim(coalesce(note, '')), ''), '')
-        || E'\n\nApprove or decline them (sign in as an owner or admin):\nhttps://riyeser.com/link/?requests', ws, null, null);
+        || E'\n\nApprove or decline them (sign in as an owner or admin):\nhttps://riyeser.com/account/?requests', ws, null, null);
     end loop;
   end if;
   return json_build_object('status', 'pending', 'company_name', nm, 'workspace_id', ws);
@@ -1477,7 +1477,7 @@ begin
       where lower(u.email::text) = lower(trim(staff_email)) and s.role in ('owner', 'admin')) then
     raise exception 'Only an HQ owner can change an owner or an admin.'; end if;
   select id into uid from auth.users where lower(email::text) = lower(trim(staff_email));
-  if uid is null then raise exception 'No Riyeser account with that email yet. Ask them to create one at riyeser.com/link first.'; end if;
+  if uid is null then raise exception 'No Riyeser account with that email yet. Ask them to create one at riyeser.com/account first.'; end if;
   select * into cur from hq_staff where user_id = uid;
   perform hq_access_check(uid, staff_role, hq_perms_for(staff_role, cur.perms_add, cur.perms_remove),
     case when cur.active then hq_perms_for(cur.role, cur.perms_add, cur.perms_remove) else '{}' end);
@@ -1550,7 +1550,7 @@ create or replace function public.hq_make_owner(owner_email text, owner_name tex
 declare uid uuid;
 begin
   select id into uid from auth.users where lower(email::text) = lower(trim(owner_email));
-  if uid is null then raise exception 'No account with that email. Create one at riyeser.com/link first.'; end if;
+  if uid is null then raise exception 'No account with that email. Create one at riyeser.com/account first.'; end if;
   insert into hq_staff (user_id, display_name, role) values (uid, trim(owner_name), 'owner')
     on conflict (user_id) do update set role = 'owner', active = true;
   insert into hq_audit (actor, action, details) values (null, 'staff.owner_made', json_build_object('email', owner_email)::jsonb);
@@ -2726,7 +2726,7 @@ alter table public.support_tickets add column if not exists bug_url text check (
 alter table public.support_tickets add column if not exists diag_id uuid references public.support_diagnostics(id) on delete set null;
 alter table public.support_tickets add column if not exists work_blocked boolean not null default false;
 alter table public.support_tickets add column if not exists resolved_at timestamptz;
--- S3: help without signing in (the sign-in page, riyeser.com/link/?contact): who to reply to, by email
+-- S3: help without signing in (the sign-in page, riyeser.com/account/?contact): who to reply to, by email
 alter table public.support_tickets add column if not exists guest_email text
   check (guest_email is null or (length(guest_email) <= 254 and guest_email ~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$'));
 alter table public.support_tickets add column if not exists guest_name text check (length(guest_name) <= 80);
@@ -2769,7 +2769,7 @@ grant select (id, number, ref, workspace_id, opened_by, topic, subject, status, 
 grant select (id, ticket_id, is_staff, internal, body, created_at) on public.support_messages to authenticated;
 
 -- ---------------------------------------------------------------- live chat on a help request (owner chose built in, 7 Dec 2026)
--- A help request can be answered live: the customer's Help on riyeser.com/link and the ticket in HQ show each other's
+-- A help request can be answered live: the customer's Help on riyeser.com/account and the ticket in HQ show each other's
 -- messages within a moment, and whether the other side is there or typing. support_live keeps one row per ticket with
 -- only "something new arrived" and who's there: no message text, no names, nothing staff-only (internal notes and
 -- logged calls never move it), so it's safe to send through Supabase realtime. Each side then reads the messages
@@ -2919,7 +2919,7 @@ begin
   perform queue_email(uid, null, 'ticket_received', 'We''ve got your help request (' || t.ref || ')',
     'Hi,' || E'\n\n' || 'Thanks for getting in touch. We''ve got your help request "' || t.subject || '" (' || t.ref || ').' || E'\n\n'
     || 'We''ll reply by email, and you''ll see our answer on your Riyeser home page under "Your help requests":' || E'\n'
-    || 'https://riyeser.com/link/?help#' || t.ref || E'\n\n' || 'To add anything, open the request there and reply.', ws, t.id, null);
+    || 'https://riyeser.com/account/?help#' || t.ref || E'\n\n' || 'To add anything, open the request there and reply.', ws, t.id, null);
   return json_build_object('id', t.id, 'ref', t.ref);
 end $$;
 
@@ -3134,7 +3134,7 @@ begin
   if t.opened_by is not null and not support_customer_here(ticket) then   -- in the live chat right now: no email as well
     perform queue_email(t.opened_by, null, 'ticket_reply', 'Re: ' || t.subject || ' (' || t.ref || ')',
       'Hi,' || E'\n\n' || 'Riyeser Support has replied to your help request ' || t.ref || ':' || E'\n\n' || trim(message) || E'\n\n'
-      || 'To reply, or to tell us it''s fixed, open it here:' || E'\n' || 'https://riyeser.com/link/?help#' || t.ref, t.workspace_id, t.id, null);
+      || 'To reply, or to tell us it''s fixed, open it here:' || E'\n' || 'https://riyeser.com/account/?help#' || t.ref, t.workspace_id, t.id, null);
   end if;
   perform hq_log('ticket.replied', jsonb_build_object('ticket', t.ref, 'workspace_id', t.workspace_id, 'status', st));
 end $$;
@@ -3329,7 +3329,7 @@ begin
   perform two_step_forget(person);   -- and its backup codes and trusted devices (easier two-step)
   perform queue_email(person, null, 'mfa_reset', 'Your two-step sign-in was reset',
     'Hi,' || E'\n\n' || 'At your request, Riyeser Support has reset two-step sign-in on your Riyeser account. '
-    || 'Next time you sign in at riyeser.com/link you''ll only need your password. Then open Security to set up your authenticator app again.'
+    || 'Next time you sign in at riyeser.com/account you''ll only need your password. Then open Security to set up your authenticator app again.'
     || E'\n\n' || 'If you didn''t ask for this, contact Riyeser Support straight away.', ws, null, null);
   perform hq_log('people.reset_2fa', jsonb_build_object('workspace_id', ws, 'ticket', tr, 'reason', trim(reason), 'user_id', person,
     'identity_checked', trim(identity_checked), 'factors_removed', n));
@@ -3420,7 +3420,7 @@ begin
   where id = ws;
   perform queue_email_owners(ws, case when new_status = 'active' then 'business_reopened' else 'business_closed' end,
     case when new_status = 'active' then w.name || ' is open again on Riyeser' else w.name || ' has been ' || new_status || ' on Riyeser' end,
-    case when new_status = 'active' then 'Hi,' || E'\n\n' || w.name || ' is open again. Sign in at riyeser.com/link to carry on where you left off.'
+    case when new_status = 'active' then 'Hi,' || E'\n\n' || w.name || ' is open again. Sign in at riyeser.com/account to carry on where you left off.'
          else 'Hi,' || E'\n\n' || w.name || ' has been ' || new_status || ' on Riyeser. Its online account isn''t available, and your programs '
            || 'will show their licence as not active. The books on your PCs are not touched.' || E'\n\n'
            || 'If you think this is a mistake, or you''d like it reopened, contact Riyeser Support.' end);
@@ -3581,7 +3581,7 @@ begin
     w.name || ' will close in ' || days_left || ' days',
     'Hi,' || E'\n\n' || 'Nobody has used ' || w.name || ' on Riyeser online for nearly a year. To keep things tidy, free accounts that '
     || 'haven''t been used for 12 months are closed. ' || w.name || ' will close in ' || days_left || ' days.' || E'\n\n'
-    || 'To keep it open, just sign in at riyeser.com/link. That''s all you need to do.' || E'\n\n'
+    || 'To keep it open, just sign in at riyeser.com/account. That''s all you need to do.' || E'\n\n'
     || 'The books on your PCs are never touched.');
 end $$;
 
@@ -3786,7 +3786,7 @@ begin
   if who is not null then
     perform queue_email(who, null, 'refund_received', 'We''ve got your refund request (' || f.ref || ')',
       'Hi,' || E'\n\n' || 'We''ve got your request for a refund of ' || f.currency || ' ' || f.amount || ' (' || f.ref || '). '
-      || 'We''ll look at it within 2 business days and let you know by email. You can follow it on your Riyeser home page at riyeser.com/link.',
+      || 'We''ll look at it within 2 business days and let you know by email. You can follow it on your Riyeser home page at riyeser.com/account.',
       ws, tk.id, f.id);
   end if;
   return json_build_object('id', f.id, 'ref', f.ref, 'ticket_id', tk.id, 'ticket_ref', tk.ref);
@@ -3873,7 +3873,7 @@ begin
   if f.status = 'declined' then
     perform queue_email(f.requested_by, null, 'refund_declined', 'About your refund request (' || f.ref || ')',
       'Hi,' || E'\n\n' || 'We''ve looked at your refund request ' || f.ref || ' and we can''t give a refund this time.' || E'\n\n'
-      || 'Why: ' || coalesce(f.decision_reason, '') || E'\n\n' || 'If you''d like to talk about it, reply on your help request at riyeser.com/link.',
+      || 'Why: ' || coalesce(f.decision_reason, '') || E'\n\n' || 'If you''d like to talk about it, reply on your help request at riyeser.com/account.',
       f.workspace_id, f.ticket_id, f.id);
   else
     perform queue_email(f.requested_by, null, 'refund_approved', 'Your refund is approved (' || f.ref || ')',
@@ -5273,7 +5273,7 @@ begin
   select m.display_name into nm from members m where m.workspace_id = ws and m.user_id = who;
   perform queue_email(who, null, 'staff_message', t.subject || ' (' || t.ref || ')',
     'Hi ' || coalesce(split_part(trim(nm), ' ', 1), '') || ',' || E'\n\n' || trim(msg_body) || E'\n\n'
-    || 'To reply, open it under "Your help requests" on your Riyeser home page:' || E'\n' || 'https://riyeser.com/link/?help#' || t.ref, ws, t.id, null);
+    || 'To reply, open it under "Your help requests" on your Riyeser home page:' || E'\n' || 'https://riyeser.com/account/?help#' || t.ref, ws, t.id, null);
   perform hq_log('ticket.started', jsonb_build_object('workspace_id', ws, 'ticket', t.ref, 'to', who));
   return json_build_object('id', t.id, 'ref', t.ref);
 end $$;
@@ -5905,7 +5905,7 @@ begin
   insert into support_reads (ticket_id, user_id) values (t.id, uid) on conflict do nothing;
   perform queue_email(uid, null, 'ticket_received', 'We''ve got your report (' || t.ref || ')',
     'Hi,' || E'\n\n' || 'Thanks for reporting this. Your request number is ' || t.ref || ' (diagnostic reference ' || d.ref || ').' || E'\n\n'
-    || 'We''ll reply by email and on your Riyeser home page:' || E'\n' || 'https://riyeser.com/link/?help#' || t.ref, ws, t.id, null);
+    || 'We''ll reply by email and on your Riyeser home page:' || E'\n' || 'https://riyeser.com/account/?help#' || t.ref, ws, t.id, null);
   insert into audit_log (workspace_id, action, details, actor)
     values (ws, 'support.reported', jsonb_build_object('ticket', t.ref, 'diagnostic', d.ref, 'product', prod, 'blocked', blocked), uid);
   return json_build_object('id', t.id, 'ref', t.ref, 'diag_ref', d.ref, 'diag_id', d.id);
@@ -6951,12 +6951,12 @@ create or replace function public.billing_doc_email(d jsonb, again boolean) retu
       || E'\nFor: ' || (d ->> 'what')
       || coalesce(E'\nPeriod: ' || to_char((d ->> 'period_from')::date, 'FMDD Mon YYYY') || ' – ' || to_char((d ->> 'period_to')::date, 'FMDD Mon YYYY'), '')
       || coalesce(E'\nPaid until ' || to_char((d ->> 'period_to')::date, 'FMDD Month YYYY') || '.', '')
-      || E'\n\nView or print your receipt (sign in as the business owner):\nhttps://riyeser.com/link/?receipt=' || (d ->> 'ref')]
+      || E'\n\nView or print your receipt (sign in as the business owner):\nhttps://riyeser.com/account/?receipt=' || (d ->> 'ref')]
   else array['Your Riyeser invoice ' || (d ->> 'ref'),
     'Invoice: ' || (d ->> 'ref') || E'\nAmount: ' || billing_money((d ->> 'total')::numeric)
       || coalesce(', due ' || to_char((d ->> 'due_date')::date, 'FMDD Month YYYY'), '')
       || E'\nFor: ' || (d ->> 'what')
-      || E'\n\nPay by bank transfer and quote ' || (d ->> 'ref') || E' as the reference. The bank details are on the invoice:\nhttps://riyeser.com/link/?invoice=' || (d ->> 'ref')]
+      || E'\n\nPay by bank transfer and quote ' || (d ->> 'ref') || E' as the reference. The bank details are on the invoice:\nhttps://riyeser.com/account/?invoice=' || (d ->> 'ref')]
   end
 $$;
 -- Issue a bank transfer invoice's copy (once).
@@ -14166,7 +14166,7 @@ create or replace function public.invite_new_link(r person_invites, send boolean
   language plpgsql security definer set search_path = public, extensions as $$
 declare t text := translate(encode(gen_random_bytes(32), 'base64'), '+/=', '-_'); link text; co text; who text;
 begin
-  link := 'https://riyeser.com/link/?invite=' || t;
+  link := 'https://riyeser.com/account/?invite=' || t;
   update person_invites set token_hash = digest(t, 'sha256'), expires_at = now() + interval '7 days',
       sent_count = sent_count + case when send then 1 else 0 end, last_sent_at = case when send then now() else last_sent_at end
     where id = r.id;
@@ -14607,8 +14607,8 @@ begin
     case when cardinality(pls) > 0 then 'Your free trial of ' || array_to_string(array(select case x when 'pro' then 'Pro Tools' else 'Business Suite' end from unnest(pls) x), ' and ') ||
       ' runs until ' || to_char(ends, 'FMDD FMMonth YYYY') || '.'
     else 'Each Riyeser program is free for 30 days from when you first sign in to it with this account.' end ||
-    E' No payment is required during your free trial.\n\nYour account: https://riyeser.com/link/\n\n' ||
-    E'Download your program from riyeser.com, install it on your Windows computer and sign in with this email. Your products: https://riyeser.com/link/\n\nhttps://riyeser.com/\n\n' ||
+    E' No payment is required during your free trial.\n\nYour account: https://riyeser.com/account/\n\n' ||
+    E'Download your program from riyeser.com, install it on your Windows computer and sign in with this email. Your products: https://riyeser.com/account/\n\nhttps://riyeser.com/\n\n' ||
     E'Riyeser never asks for your password by email.', ws, null, null);
   return json_build_object('status', 'ready', 'workspace_id', ws, 'plans', pls, 'trial_ends', ends,
     'price_changed', pv is not null and cur is not null and pv <> cur);
@@ -14672,7 +14672,7 @@ begin
     continue when exists (select 1 from email_outbox o where o.workspace_id = r.ws and o.template = 'trial_' || left_days and o.subject like '%' || nm || '%');
     perform queue_email(m.user_id, null, 'trial_' || left_days, 'Your ' || nm || ' free trial ends in ' || left_days || ' days',
       'Hi ' || split_part(coalesce(m.display_name, 'there'), ' ', 1) || E',\n\nYour free trial of Riyeser ' || nm || ' ends on ' || to_char(r.te, 'FMDD FMMonth YYYY') ||
-      E'.\n\nTo keep adding new work after that, choose how to pay in your account: https://riyeser.com/link/\n\n' ||
+      E'.\n\nTo keep adding new work after that, choose how to pay in your account: https://riyeser.com/account/\n\n' ||
       E'If you don''t, nothing is deleted: your records stay, and you can still open and print them. Nothing is charged unless you choose to pay.', r.ws, null, null)
     from members m where m.workspace_id = r.ws and m.role = 'owner';
     n := n + 1;
@@ -14747,7 +14747,7 @@ begin
     for o in select user_id from members where workspace_id = ws and role in ('owner', 'admin') loop
       perform queue_email(o, null, 'join_request', left(trim(your_name), 80) || ' asked to join ' || nm || ' on Riyeser',
         who || ' asked to join ' || nm || ' on Riyeser.' || coalesce(E'\nTheir note: ' || nullif(trim(coalesce(note, '')), ''), '')
-        || E'\n\nApprove or decline them (sign in as an owner or admin):\nhttps://riyeser.com/link/?requests', ws, null, null);
+        || E'\n\nApprove or decline them (sign in as an owner or admin):\nhttps://riyeser.com/account/?requests', ws, null, null);
     end loop;
   end if;
   return json_build_object('status', 'pending', 'company_name', nm, 'workspace_id', ws);
@@ -16010,7 +16010,7 @@ begin
   for o in select user_id from members where workspace_id = ws and role in ('owner', 'admin') loop
     perform queue_email(o, null, 'join_request', left(trim(your_name), 80) || ' asked to join ' || nm || ' on Riyeser',
       who || ' asked to join ' || nm || ' on Riyeser.' || coalesce(E'\nTheir note: ' || nullif(trim(coalesce(note, '')), ''), '')
-      || E'\n\nApprove or decline them (sign in as an owner or admin):\nhttps://riyeser.com/link/?requests', ws, null, null);
+      || E'\n\nApprove or decline them (sign in as an owner or admin):\nhttps://riyeser.com/account/?requests', ws, null, null);
   end loop;
 end $$;
 revoke all on function public.join_request_tell(uuid, text, text) from public, anon, authenticated;
@@ -17109,7 +17109,7 @@ select public.trial_30_days_once();
 -- riyeser.com (or from a program's sign-in); signing in inside a program (POS, Invoices, ...) with the Riyeser account
 -- starts THAT product's 30-day trial for the business, once ever (product_trials keeps it, so ending or resetting the
 -- module row never gives a second one). A product that's already on trial, paid or cancelled is left exactly as it is.
--- riyeser.com/link shows each product's state (my_products). Nothing here charges, changes a price or counts seats differently.
+-- riyeser.com/account shows each product's state (my_products). Nothing here charges, changes a price or counts seats differently.
 alter table public.company_modules drop constraint if exists company_modules_module_check;
 alter table public.company_modules add constraint company_modules_module_check
   check (module in ('basic', 'plus', 'payroll', 'pos', 'bookings', 'as_built', 'calls', 'estimate', 'invoices', 'pro_assets', 'pro_desk', 'pro_sign',
@@ -17129,7 +17129,7 @@ revoke all on public.product_trials from anon, authenticated;
 create or replace function public.riyeser_products() returns text[] language sql immutable as $$
   select array['invoices', 'pos', 'basic', 'plus', 'bookings', 'estimate', 'payroll', 'as_built']
 $$;
--- On the website now, so always listed on riyeser.com/link (the others only once the business has them).
+-- On the website now, so always listed on riyeser.com/account (the others only once the business has them).
 create or replace function public.riyeser_products_listed() returns text[] language sql immutable as $$
   select array['invoices', 'pos']
 $$;
@@ -17169,7 +17169,7 @@ begin
   return json_build_object('module', mod, 'name', public.module_label(mod), 'started', n > 0, 'state', st);
 end $$;
 
--- riyeser.com/link "Your products": each product the business can see, with its trial or paid state.
+-- riyeser.com/account "Your products": each product the business can see, with its trial or paid state.
 create or replace function public.my_products(ws uuid) returns json
   language plpgsql stable security definer set search_path = public as $$
 declare out json;
@@ -17196,7 +17196,7 @@ $$;
 -- Owner, 9 Dec 2026: "delete all other apps besides invoice and pos as i am going to rebuild each one", and installed
 -- copies of the others should stop working. Every other program (Accounting Basics and Plus, Bookings, Payroll, Link Chat,
 -- As Built, Estimate, the 10 Pro Tools) is "retired": module_state says it has ended, so a program's next licence check
--- (a refreshed signed licence) turns it off, nothing can start its trial, and it isn't listed on riyeser.com/link.
+-- (a refreshed signed licence) turns it off, nothing can start its trial, and it isn't listed on riyeser.com/account.
 -- Nothing is deleted: businesses, people, payments and the old company_modules rows stay as they were, so bringing a
 -- program back is taking it off this list. The US$1 payment test (HQ Owner only) isn't a program and keeps working.
 -- hq_settings 'programs.live' (a comma-separated list of modules) can change the list without a code change: bringing a
@@ -17210,7 +17210,7 @@ create or replace function public.riyeser_retired(m text) returns boolean
   language sql stable security definer set search_path = public as $$
   select m is not null and m <> 'payment_test' and not (m = any (public.riyeser_live_products()))
 $$;
--- The products a program can start, and riyeser.com/link's list: only the live ones.
+-- The products a program can start, and riyeser.com/account's list: only the live ones.
 create or replace function public.riyeser_products() returns text[]
   language sql stable security definer set search_path = public as $$
   select array(select m from unnest(array['invoices', 'pos', 'basic', 'plus', 'bookings', 'estimate', 'payroll', 'as_built']) m

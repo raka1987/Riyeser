@@ -1,8 +1,8 @@
-// Paying for Riyeser: riyeser.com's buttons -> sign up or sign in -> Add to my plan -> PayPal or bank transfer -> Billing.
+// Paying for Riyeser: riyeser.com's buttons -> sign up or log in -> Add to my plan -> PayPal or bank transfer -> Billing.
 // Against a pretend Supabase (and a pretend paypal function), at desktop and phone (390px) widths.
 //  1. Every paid program has "Start free for 30 days" and "Buy now" (pricing rows and checklists, program pages); the
 //     calculator's "Buy this plan" carries the programs, people and yearly. All go to /link/?signup&add=…
-//  2. Sign-up keeps ?add=… in the confirmation email's link; signing in instead opens "Add to my plan" for that program.
+//  2. Sign-up keeps ?add=… in the confirmation email's link; logging in instead opens "Add to my plan" for that program.
 //  3. Add to my plan (pricing v4): the two plans, users per plan (5 included, then US$5), POS registers (2 included, then
 //     US$15), monthly or yearly (10 months for 12); the total matches riyeser_plan; the database's founding price shows.
 //  4. Pay with PayPal: to PayPal and back (?paid=RI-…): "Thanks, we're confirming your payment", then confirmed.
@@ -40,7 +40,7 @@ async function fakeServer(page, opts = {}) {
   const seller = { name: 'Riyeser Pty Ltd', address: '1 George St, Sydney NSW 2000', tax_label: 'ABN', tax_number: '12 345 678 901', email: 'accounts@riyeser.com',
     bank: opts.noBank ? { account_number: '' } : { account_name: 'Riyeser Pty Ltd', bank_name: 'Westpac', bsb: '032-000', account_number: '123456', swift: 'WPACAU2S', note: '' } };
   const st = { orders: [], payments: [], calls: [], signup: null, cancelled: false, subscribeBody: null, polls: 0 };
-  await page.route('**/link/config.js*', (r) => r.fulfill({ contentType: 'text/javascript', body: 'window.RIYESER_TEAM={supabaseUrl:"https://fake.supabase.test",supabaseKey:"sb_publishable_test"};' }));
+  await page.route('**/{link,account}/config.js*', (r) => r.fulfill({ contentType: 'text/javascript', body: 'window.RIYESER_TEAM={supabaseUrl:"https://fake.supabase.test",supabaseKey:"sb_publishable_test"};' }));
   await page.route('https://fake.supabase.test/**', async (r) => {
     const u = new URL(r.request().url()); const m = r.request().method(); const fn = u.pathname.replace('/rest/v1/rpc/', '');
     const json = (body, status = 200) => r.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) });
@@ -160,7 +160,7 @@ const noScroll = async (pg) => { const r = await pg.evaluate(() => [document.doc
   }
   await web.goto(`${BASE}/programs/pos.html`); await shot(web, 'program-price-box.png', '.hero');
 
-  // ---- 2. sign up keeps the program; sign in opens Add to my plan
+  // ---- 2. sign up keeps the program; log in opens Add to my plan
   const pg = await newPage(1280); const st = await fakeServer(pg);
   await pg.goto(`${BASE}/pricing.html`); await pg.click('tr[data-row=calls] .buybtns a:has-text("Buy now")');
   await pg.waitForSelector('#gf'); check((await pg.textContent('#gf h1')).includes('Start your free trial'), 'Buy now -> Start your free trial');
@@ -168,7 +168,7 @@ const noScroll = async (pg) => { const r = await pg.evaluate(() => [document.doc
   await pg.click('button[type=submit]'); await pg.waitForSelector('#checkmail');
   check(st.signup && st.signup.redirectTo === `${BASE}/link/?signup&add=calls&buy=now`, `the confirmation email comes back with the program (${st.signup && st.signup.redirectTo})`);
   await signIn(pg); await pg.waitForSelector('#apf');
-  check(await pg.isChecked('#apf input[value=business]') && !(await pg.isChecked('#apf input[value=pro]')) && await pg.isHidden('#apf [data-row=pro]'), 'after sign-in: Add to my plan, Business Suite (Riyeser Link\'s plan) ticked, Pro Tools one tap away');
+  check(await pg.isChecked('#apf input[value=business]') && !(await pg.isChecked('#apf input[value=pro]')) && await pg.isHidden('#apf [data-row=pro]'), 'after log-in: Add to my plan, Business Suite (Riyeser Link\'s plan) ticked, Pro Tools one tap away');
   // PAYPAL-LIVE: riyeser.com's Buy now ticks "Buy now: start my paid plan today"; this walk-through then chooses the trial-end start
   await pg.waitForSelector('#apstart:not([hidden])');
   check(await pg.isChecked('#apstart input[value=now]'), 'Buy now from riyeser.com: "Buy now: start my paid plan today" ticked');
@@ -201,7 +201,7 @@ const noScroll = async (pg) => { const r = await pg.evaluate(() => [document.doc
   check((await pg.textContent('.mcard h3')).includes('Thanks, we\'re confirming your payment'), 'back from PayPal: "Thanks, we\'re confirming your payment"');
   const sb = st.subscribeBody || {};
   check(JSON.stringify(sb.modules) === JSON.stringify(PLANS.find((p) => p.id === 'business').mods) && sb.billing === 'monthly' && JSON.stringify(sb.users) === JSON.stringify({ business: 5 }) && sb.tills === 2 && /^Bearer /.test(st.subscribeAuth || ''),
-    `the paypal function gets the plan, users and registers, with the owner's sign-in (${JSON.stringify(sb).slice(0, 160)})`);
+    `the paypal function gets the plan, users and registers, with the owner's log-in (${JSON.stringify(sb).slice(0, 160)})`);
   await shot(pg, 'paypal-confirming.png', '.mcard');
   await pg.waitForFunction(() => /Payment confirmed/.test((document.querySelector('.mcard h3') || {}).textContent || ''), null, { timeout: 15000 });
   check((await pg.textContent('#pdmsg')).includes('paid until'), `confirmed: ${(await pg.textContent('#pdmsg')).trim()}`);
