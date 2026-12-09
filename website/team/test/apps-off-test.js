@@ -23,7 +23,7 @@ const BASE = process.env.LINK_BASE || 'http://127.0.0.1:8090';
       const t = await pg.innerText('.pt-apps'); assert.ok(/Free trial: 21 days left/.test(t), t); assert.ok(/Download it, then sign in to it/.test(t), t);
       assert.equal(await pg.getAttribute('.pt-app[data-app=invoices] a.btn.p', 'href'), '/invoices/');
       assert.equal(await pg.getAttribute('.pt-app[data-app=pos] a.pt-more', 'href'), '/products/pos.html'); });
-    await check('menu: My Apps, Team, Billing, Access codes, Support, Account (no chat)', async () => assert.deepEqual(await pg.$$eval('.pt-nav > span:first-of-type', (a) => a.map((x) => x.textContent.trim())), ['My Apps', 'Team', 'Billing', 'Access codes', 'Support', 'Account']));
+    await check('menu: My Apps, Team, Billing, Refunds, Access codes, Support, Account (no chat)', async () => assert.deepEqual(await pg.$$eval('.pt-nav > span:first-of-type', (a) => a.map((x) => x.textContent.trim())), ['My Apps', 'Team', 'Billing', 'Refunds', 'Access codes', 'Support', 'Account']));
     await check('no Apps or Billing sections', async () => { assert.ok(!(await pg.$('#cx-apps'))); assert.ok(!(await pg.$('#cx-billing'))); });
     await check('?chat goes to the home too', async () => { const p = await open('/link/?demo&chat'); assert.ok(!(await p.$('#lkshell'))); assert.ok(await p.isVisible('.pt .pt-app')); });
     await check('chat views go back to the home', async () => { await pg.evaluate(() => window.RiyeserTeam && window.RiyeserTeam.setNav && window.RiyeserTeam.setNav('chat')); await pg.waitForTimeout(500);

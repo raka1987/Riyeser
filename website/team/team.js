@@ -1933,9 +1933,10 @@
   };
   const PT_PROGS = ['invoices', 'pos'];   // apps a person can be given (members.programs; null = every program)
   const ALL_PROGS = ['accounting-basics', 'accounting', 'pos', 'invoices', 'bookings', 'estimate', 'payroll', 'link', 'documents', 'pdf', 'asbuilt'];
-  const PT_TABS = [['apps', 'My Apps', 'grid'], ['team', 'Team', 'team', 'admin'], ['billing', 'Billing', 'card', 'owner'], ['codes', 'Access codes', 'key', 'admin'], ['support', 'Support', 'help'], ['account', 'Account', 'user']];
+  const PT_TABS = [['apps', 'My Apps', 'grid'], ['team', 'Team', 'team', 'admin'], ['billing', 'Billing', 'card', 'owner'], ['refunds', 'Refunds', 'refund', 'owner'], ['codes', 'Access codes', 'key', 'admin'], ['support', 'Support', 'help'], ['account', 'Account', 'user']];
   const PT_IC = { ...CX_ICONS,
     team: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.8c1.7.8 2.7 2.6 3 5.2"/></svg>',
+    refund: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>',
     key: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4.5"/><path d="M11.2 11.8 20 3M16.5 6.5l2.5 2.5M14 9l2 2"/></svg>',
     help: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13a8 8 0 1 1 16 0v3a3 3 0 0 1-3 3h-2v-6h5M4 13v3a3 3 0 0 0 3 3h2v-6H4"/></svg>' };
   const ptCan = (need) => !need || (need === 'admin' ? isAdmin() : isOwner());
@@ -2003,8 +2004,7 @@
         ${[['all', 'All'], ['pay', 'Payments'], ['inv', 'Invoices']].map(([k, l]) => `<button class="pt-chip${(S.ptF || 'all') === k ? ' on' : ''}" style="--acc:#0b1b3a" aria-pressed="${(S.ptF || 'all') === k}" data-pf="${k}">${l}</button>`).join('')}
         <button class="btn" id="ptcsv"${rows.length ? '' : ' disabled'}>Download all (CSV)</button></div>
       <div class="pt-card pt-tbl"><table><thead><tr><th>Date</th><th>Number</th><th>For</th><th class="r">Amount</th><th>Status</th><th class="r">Documents and help</th></tr></thead><tbody id="ptpays">${ptPayRowsHtml()}</tbody></table></div>
-      ${S.refunds && S.refunds.length ? `<section class="pt-card"><h2>Refund requests</h2>${S.refunds.map((r) => `<div class="pt-row"><span><b>${money2(r.amount, r.currency)} · ${esc(r.for_what)}</b><small>${esc(r.ref)}${r.invoice_ref ? ` · for ${esc(r.invoice_ref)}` : ''} · ${ago(r.created_at)}</small></span><span class="pl ${r.status === 'paid' || r.status === 'approved' ? 'ok' : r.status === 'declined' ? 'bad' : 'warn'}">${esc({ submitted: 'Sent', reviewing: 'Being looked at', approved: 'Approved', paid: 'Refunded', declined: 'Declined' }[r.status] || r.status)}</span></div>`).join('')}</section>` : ''}
-      <p class="muted small">Refunds go back to how you paid, usually within 5–10 business days. Questions about a payment come to us as a help request under Support.</p>`;
+      <p class="muted small">Something wrong with a payment? Ask about it with Query, or ask for your money back under <a href="#refunds">Refunds</a>.</p>`;
   }
   function ptPayRows() {
     const b = S.billing || {};
@@ -2018,7 +2018,24 @@
     if (!rows.length) return `<tr><td colspan="6" class="muted">${ptPayRows().length ? `No payments match “${esc(S.ptQ || '')}”.` : 'No payments yet. Your apps are on free trials.'}</td></tr>`;
     return rows.map((r) => `<tr><td>${esc(shortDay(r.at))}</td><td class="num">${esc(r.ref)}</td><td>${esc(r.what)}</td><td class="r num">${money(r.amount)}</td><td><span class="pl ${r.ok ? 'ok' : r.status === 'Cancelled' || r.status === 'Refunded' ? '' : 'warn'}">${esc(r.status)}</span></td>
       <td class="r"><span class="pt-btns end">${r.kind === 'pay' && r.ok ? `<button class="btn sm" data-rcpt2="${esc(r.ref)}">Receipt</button>` : ''}${r.kind === 'inv' ? `<button class="btn sm" data-inv2="${esc(r.ref)}">Invoice</button>` : ''}
-        <button class="btn sm" data-q="${esc(r.ref)}">Query</button>${r.ok ? `<button class="btn sm danger" data-rf="${esc(r.ref)}">Request refund</button>` : ''}</span></td></tr>`).join('');
+        <button class="btn sm" data-q="${esc(r.ref)}">Query</button></span></td></tr>`).join('');
+  }
+  // Refunds (owner, 9 Dec 2026: "not on each transaction, just one tab, and they choose which one is in dispute")
+  const PT_RF = { submitted: ['Sent', 'warn'], reviewing: ['Being looked at', 'warn'], approved: ['Approved', 'ok'], paid: ['Refunded', 'ok'], declined: ['Declined', 'bad'] };
+  function ptRefundsHtml() {
+    const paid = ptPayRows().filter((r) => r.kind === 'pay' && r.ok); const asked = new Set((S.refunds || []).filter((r) => r.status !== 'declined').map((r) => r.invoice_ref));
+    const opts = paid.filter((r) => !asked.has(r.ref));
+    return `<div class="pt-head"><div><h1>Refunds</h1><p>Choose the payment you’re disputing and tell us why. We look at every request within 2 business days and reply by email.</p></div></div>
+      <div class="pt-two"><form class="pt-card pt-form" id="ptrf"><h2>Ask for a refund</h2>
+        ${!S.billing ? `<p class="muted">${S.homeReady ? 'You haven’t made any payments, so there’s nothing to refund.' : 'Loading your payments…'}</p>`
+        : opts.length ? `<label class="f"><span>Which payment?</span><select name="pay" required><option value="">Choose a payment</option>${opts.map((r) => `<option value="${esc(r.ref)}">${esc(r.ref)} · ${esc(r.what.split(' · ')[0])} · ${money(r.amount)} · ${esc(shortDay(r.at))}</option>`).join('')}</select></label>
+          <label class="f"><span>Why?</span><select name="reason_category">${REFUND_WHY.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>
+          <label class="f"><span>Tell us what happened</span><textarea name="explanation" rows="4" maxlength="2000" required placeholder="For example: I cancelled on 2 December but was still charged"></textarea></label>
+          <div id="ptrferr"></div><div class="pt-btns"><button class="btn p">Send refund request</button></div>
+          <p class="muted small">Refunds go back to how you paid, usually within 5–10 business days of being approved.</p>`
+        : `<p class="muted">${paid.length ? 'Every payment already has a refund request.' : 'You haven’t made any payments, so there’s nothing to refund.'}</p>`}</form>
+      <section class="pt-card"><h2>Your refund requests</h2>${S.refunds && S.refunds.length ? S.refunds.map((r) => { const [l, c] = PT_RF[r.status] || [r.status, ''];
+        return `<div class="pt-row"><span><b>${money2(r.amount, r.currency)} · ${esc(r.invoice_ref || r.for_what)}</b><small>${esc(r.ref)} · ${esc(r.for_what)} · ${ago(r.created_at)}${r.amount_approved != null && ['approved', 'paid'].includes(r.status) ? ` · ${money2(r.amount_approved, r.currency)} approved` : ''}</small></span><span class="pl ${c}">${esc(l)}</span></div>`; }).join('') : '<p class="muted">None yet.</p>'}</section></div>`;
   }
   function ptCodesHtml() {
     const t = S.team; const codes = ptInvitesWaiting().filter((i) => !i.email);
@@ -2065,7 +2082,7 @@
     if (tab === 'codes' && S.ptInvites === undefined) { S.ptInvites = null; ptLoadTeam().then(() => { if (S.home && ptTab() === 'codes') drawPortal(false); }); }
     const badge = { team: admin ? S.requests.length : 0, support: (S.tickets || []).reduce((a, x) => a + Number(x.unread || 0), 0) };
     $app.className = 'acct home ptl'; if (top) window.scrollTo(0, 0);
-    const body = { apps: () => ptAppsHtml(owner, admin), team: ptTeamHtml, billing: ptBillingHtml, codes: ptCodesHtml, support: ptSupportHtml, account: () => ptAccountHtml(me, admin, solo, team) }[tab]();
+    const body = { apps: () => ptAppsHtml(owner, admin), team: ptTeamHtml, billing: ptBillingHtml, refunds: ptRefundsHtml, codes: ptCodesHtml, support: ptSupportHtml, account: () => ptAccountHtml(me, admin, solo, team) }[tab]();
     $app.innerHTML = `<div class="pt"><aside class="pt-side"><a class="pt-logo" href="/" aria-label="Riyeser">${wordmark(false)}</a>
         <div class="pt-biz"><span class="pt-av">${esc((t.name || '?').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase())}</span><span><b>${esc(t.name)}</b><small>Business ID ${esc(t.company_code || '')}</small></span></div>
         ${S.teams.length > 1 ? `<select id="hsw" aria-label="Switch business">${S.teams.map((x) => `<option value="${x.id}"${x.id === t.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}
@@ -2124,6 +2141,14 @@
       const csv = ['Date,Number,For,Amount (USD),Status', ...rows.map((r) => [String(r.at).slice(0, 10), r.ref, r.what, Number(r.amount || 0).toFixed(2), r.status].map(cell).join(','))].join('\r\n');
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = `riyeser-payments-${today()}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); });
     ptWirePays();
+    // Refunds: one request for the payment chosen
+    const rf = $('#ptrf'); if (rf) rf.onsubmit = async (e) => { e.preventDefault(); if (needs2step()) return security(); const f = new FormData(rf);
+      const r = ptPayRows().find((x) => x.ref === String(f.get('pay'))); if (!r) { $('#ptrferr').innerHTML = '<div class="err">Choose the payment.</div>'; return; }
+      const btn = rf.querySelector('.btn.p'); btn.disabled = true;
+      try { const out = await api.requestRefund(t.id, { for_what: (r.src.module_names || []).filter(Boolean).join(', ') || 'My whole plan', period: new Date(r.at).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }),
+          invoice_ref: r.ref, amount: Number(r.amount), currency: 'USD', reason_category: String(f.get('reason_category')), explanation: String(f.get('explanation')).trim() });
+        S.refunds = await api.myRefunds(t.id).catch(() => S.refunds); again(); phMsg(`Refund request <b>${esc(out.ref)}</b> sent. We’ll reply by email within 2 business days.`, 'ok'); }
+      catch (err) { btn.disabled = false; $('#ptrferr').innerHTML = `<div class="err">${esc(plainError(err))}</div>`; } };
     // Support
     const tf = $('#ptticket'); if (tf) tf.onsubmit = async (e) => { e.preventDefault(); const f = new FormData(tf); const app = String(f.get('app') || ''); const btn = tf.querySelector('.btn.p'); btn.disabled = true;
       try { const r = await api.openTicket(t.id, String(f.get('topic')), String(f.get('subject')).trim(), `${app ? `App: ${app}\n\n` : ''}${String(f.get('message')).trim()}`);
@@ -2141,9 +2166,6 @@
     $app.querySelectorAll('[data-inv2]').forEach((b) => b.onclick = () => { const r = find(b.dataset.inv2); if (r) invoiceView(r.src); });
     $app.querySelectorAll('[data-q]').forEach((b) => b.onclick = () => { const r = find(b.dataset.q); if (!r) return;
       getHelp(S.team.id, { topic: 'billing', subject: `Question about ${r.ref}`, message: `About ${r.ref} (${money(r.amount)}, ${shortDay(r.at)}): ` }); });
-    $app.querySelectorAll('[data-rf]').forEach((b) => b.onclick = () => { const r = find(b.dataset.rf); if (!r) return;
-      if (needs2step()) return security();
-      requestRefund({ invoice_ref: r.ref, amount: r.amount, period: new Date(r.at).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) }); });
   }
   window.addEventListener('hashchange', () => { if (PORTAL_ON && S.home && S.team && $app.querySelector('.pt')) drawPortal(true); });
   function drawHome(top) {

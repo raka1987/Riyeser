@@ -77,12 +77,13 @@ If a decision here changes, update this file **in the same pull request**.
 
 ## The customer portal: riyeser.com/link after signing in (owner, 9 Dec 2026)
 - "Customer portal … clean, customers like the interface" (owner approved the mock-up). The signed-in home is a portal
-  (`drawPortal` in website/team/team.js, styles `.ptl` in team.css): a side menu and six tabs, the address's `#part`:
+  (`drawPortal` in website/team/team.js, styles `.ptl` in team.css): a side menu and seven tabs, the address's `#part`:
   **My Apps** (the home page: each product from `my_products` with Open, the Windows download and its trial or paid
   state; "Needs you"), **Team** (admins: add a member by email with the apps they may use, `person_invite_email`; switch
   Invoices/POS per person, `set_person_access` on `members.programs`; remove; join requests; invitations waiting),
   **Billing** (owner: `my_billing` payments and bank invoices, search and filter, receipt, invoice, CSV, Query = a
-  billing help request, Request refund = the refund form filled from the payment), **Access codes** (admins: Business ID,
+  billing help request), **Refunds** (owner: ONE tab, not a button on each payment (owner, 9 Dec 2026): choose the paid
+  payment in dispute, why, and what happened → `request_refund`; their refund requests and where each stands), **Access codes** (admins: Business ID,
   one-person join codes, `person_invite_create`), **Support** (help requests, `open_ticket`), **Account** (business
   details, security, password, my details).
 - Apps and their colours/downloads: `PT_APPS` (keep in step with website/content/products.mjs); people get apps from
