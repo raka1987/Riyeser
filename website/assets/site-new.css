@@ -131,6 +131,13 @@ p.big{font-size:1.1rem;color:var(--mut)}
 .mpanel a.btn{margin-top:6px;color:#fff;justify-content:center;text-align:center}
 @media (max-width:900px){.mnav{display:block}.top .wrap{gap:12px}}
 @media (max-width:420px){.top .acts .btn.p.sm{display:none}.top .logo img{height:28px}}
+/* Phones (owner's screenshot, 9 Dec 2026): Sign in and Start free are in the menu, so the bar is just the logo and the
+   menu button; the menu opens as a full-width panel under the bar, with the page dimmed behind it. */
+@media (max-width:600px){.top .acts .btn.sm{display:none}.top .acts{margin-left:auto}
+.mnav{position:static}.top .wrap{position:relative}
+.mnav[open]::before{content:"";position:fixed;inset:0;background:rgba(11,27,58,.35);z-index:55}.mnav summary{position:relative;z-index:61}
+.mpanel{position:absolute;left:12px;right:12px;width:auto;top:calc(100% + 8px);padding:12px;z-index:60}
+.mpanel a{padding:14px 16px;font-size:1.05rem}.mpanel a.btn{padding:15px 16px}}
 
 /* ===== Home, clean modern layout (owner, 10 Dec 2026) ===== */
 .btn.rnd{border-radius:999px}.btn.white{background:#fff;color:var(--navy);border-color:#fff}.btn.acc{background:var(--acc);border-color:var(--acc);color:#fff}
