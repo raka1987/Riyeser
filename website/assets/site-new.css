@@ -58,7 +58,7 @@ a.prod:hover{box-shadow:0 14px 40px -18px rgba(11,27,58,.35);transform:translate
 .terms{max-width:780px;margin:0 auto;padding:56px 24px}
 .crumb{color:var(--mut);font-size:.92rem}.crumb a{color:var(--mut)}
 @media (max-width:900px){.g3{grid-template-columns:1fr 1fr}.shot,.shot:nth-child(even){grid-template-columns:1fr;gap:20px}.shot:nth-child(even) .txt{order:0}.top nav{display:none}.phone{right:8px;bottom:-30px;width:28%}}
-@media (max-width:600px){.g3,.g2{grid-template-columns:1fr}.sec{padding:64px 0}.hero{padding-top:44px}.top .acts .ghost{display:none}.phone{display:none}.lead{font-size:1.08rem}}
+@media (max-width:600px){.g3,.g2{grid-template-columns:1fr}.sec{padding:64px 0}.hero{padding-top:44px}.phone{display:none}.lead{font-size:1.08rem}}
 
 /* ---- Layout v2 (9 Dec 2026): both products side by side, each in its own colour (--acc, from products.mjs) ---- */
 :root{--acc:var(--blue)}
@@ -118,3 +118,55 @@ p.big{font-size:1.1rem;color:var(--mut)}
 @media (max-width:1000px){.split,.hero .wrap.split,.spot{grid-template-columns:1fr;gap:32px}.spot{padding:32px}.spot.flip .stxt{order:0}.hvis{min-height:0}.hvis .win.back{display:none}.hvis .win.front{position:relative;top:0;width:100%}.g4{grid-template-columns:1fr 1fr}.subnav a:not(.btn){display:none}}
 @media (max-width:600px){.g4{grid-template-columns:1fr}.spot{padding:22px;border-radius:20px}.svis .win.second{display:none}.svis{padding-bottom:0}.svis .win.main{width:100%}.also{flex-wrap:wrap}.subnav{top:68px}}
 .also .price small{display:inline;text-transform:none;letter-spacing:0;color:var(--mut);font-weight:500;font-size:.85rem}
+
+/* Header on phones (owner, 10 Dec 2026: "no proper login"): Sign in always shows, and a menu button opens the pages. */
+.top .acts{margin-left:auto}.top .signin{background:#fff}
+.mnav{display:none;position:relative}.mnav summary{list-style:none;cursor:pointer;width:42px;height:38px;border:1px solid var(--line);border-radius:10px;display:grid;place-items:center;background:#fff}
+.mnav summary::-webkit-details-marker{display:none}
+.mnav summary span,.mnav summary span::before,.mnav summary span::after{display:block;width:18px;height:2px;border-radius:2px;background:var(--ink);position:relative;content:""}
+.mnav summary span::before{position:absolute;top:-6px}.mnav summary span::after{position:absolute;top:6px}
+.mnav[open] summary span{background:transparent}.mnav[open] summary span::before{top:0;transform:rotate(45deg)}.mnav[open] summary span::after{top:0;transform:rotate(-45deg)}
+.mpanel{position:absolute;right:0;top:calc(100% + 10px);width:min(86vw,300px);background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 18px 40px rgba(11,27,58,.16);padding:10px;display:flex;flex-direction:column;gap:2px}
+.mpanel a{padding:12px 14px;border-radius:10px;color:var(--ink);font-weight:600;text-decoration:none}.mpanel a:hover,.mpanel a[aria-current]{background:#f1f5ff;color:var(--blue)}
+.mpanel a.btn{margin-top:6px;color:#fff;justify-content:center;text-align:center}
+@media (max-width:900px){.mnav{display:block}.top .wrap{gap:12px}}
+@media (max-width:420px){.top .acts .btn.p.sm{display:none}.top .logo img{height:28px}}
+
+/* ===== Home, clean modern layout (owner, 10 Dec 2026) ===== */
+.btn.rnd{border-radius:999px}.btn.white{background:#fff;color:var(--navy);border-color:#fff}.btn.acc{background:var(--acc);border-color:var(--acc);color:#fff}
+.top .signin svg{width:16px;height:16px}
+.nh{padding:96px 0 40px;text-align:center;background:radial-gradient(900px 380px at 50% -10%,#e6eeff 0,transparent 70%)}
+.nh .wrap{display:flex;flex-direction:column;align-items:center;gap:22px}
+.nbadge{display:inline-flex;align-items:center;gap:8px;padding:6px 14px 6px 6px;border-radius:999px;background:#f2f5fb;font-size:.9rem;color:#33415c;font-weight:500}
+.nbadge b{background:var(--navy);color:#fff;border-radius:999px;padding:3px 10px;font-size:.75rem;font-weight:600}
+.nh h1{margin:0;font-size:clamp(2.6rem,7vw,4.6rem);line-height:1.02;letter-spacing:-.035em;font-weight:800;max-width:14em}.nh h1 span{color:var(--blue)}
+.nlead{margin:0;font-size:clamp(1.05rem,2.2vw,1.25rem);line-height:1.55;color:#4a5872;max-width:40em}.nlead b{color:var(--navy)}
+.ncta{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}.nh .fine{margin:0}
+.nshow{padding:16px 0 0}.nr{position:absolute;opacity:0;pointer-events:none}
+.ntabs{display:flex;justify-content:center;gap:6px;margin-bottom:22px}
+.ntabs label{cursor:pointer;height:42px;padding:0 22px;border-radius:999px;border:1px solid var(--line);display:inline-flex;align-items:center;font-weight:600;color:#33415c;background:#fff}
+.nframe{border-radius:24px;padding:20px;background:linear-gradient(180deg,#f3f6fc,#e9eef8);border:1px solid #e4e9f2}
+.npic{display:none}.win.flat{border-radius:14px;box-shadow:0 30px 60px -20px rgba(11,27,58,.25),0 0 0 1px rgba(11,27,58,.06)}
+.nsec{padding:112px 0 0}.nsec.nend{padding:112px 0 96px;text-align:center}.nsec.nend .wrap{display:flex;flex-direction:column;align-items:center;gap:16px}.nsec.nend h2{margin:0;font-size:clamp(2rem,4.5vw,3rem);letter-spacing:-.035em;font-weight:800}.nsec.nend p{margin:0;color:#4a5872;font-size:1.1rem}
+.nhead{text-align:center;margin-bottom:44px}.nkick{display:block;margin-bottom:10px;font-size:.85rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--blue)}.nhead h2,.nsec h2.ctr{margin:0;font-size:clamp(1.9rem,4vw,2.75rem);letter-spacing:-.03em;font-weight:800;text-align:center}
+.ncards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+.ncard{border:1px solid #e4e9f2;border-radius:24px;padding:34px;display:flex;flex-direction:column;gap:18px;background:#fff}
+.nph{display:flex;align-items:center;gap:14px}.nph h3{margin:0;font-size:1.6rem;letter-spacing:-.02em}.nph p{margin:2px 0 0;color:var(--mut);font-size:.95rem}
+.nic{width:52px;height:52px;border-radius:14px;background:color-mix(in srgb,var(--acc) 11%,#fff);display:grid;place-items:center;flex:none}.nic img{width:30px;height:30px}
+.nbl{margin:0;font-size:1.05rem;color:#33415c}.ncard .checks{margin:0}.ncard .checks li::before{color:var(--acc)}
+.npic2{display:block;border-radius:14px}.npic2 .win.flat{box-shadow:0 0 0 1px #eef1f6}.npic2 .win .bar{display:none}
+.nfoot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:auto;padding-top:4px}.nfoot b{font-size:1.75rem;letter-spacing:-.02em;color:var(--navy)}.nfoot span{color:var(--mut);font-size:.95rem}
+.nwhy{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:40px}.nwhy h3{margin:12px 0 6px;font-size:1.2rem}.nwhy p{margin:0;color:#4a5872}
+.nwi{width:44px;height:44px;border-radius:12px;background:#f2f5fb;display:grid;place-items:center;color:var(--blue)}.nwi svg{width:22px;height:22px}
+.nprice{border-radius:28px;background:var(--navy);color:#fff;padding:64px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:48px;align-items:center}
+.nprice h2{color:#fff;margin:0 0 14px;font-size:clamp(2rem,4vw,2.75rem);letter-spacing:-.03em;font-weight:800;line-height:1.08}.nprice p{color:#b9c4d8;font-size:1.1rem;margin:0 0 24px}
+.nrows{display:grid;gap:14px}.nrow{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:22px 26px;border-radius:18px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);color:#fff;text-decoration:none}
+.nrow:hover{background:rgba(255,255,255,.12)}.nrow b{font-size:1.2rem;color:#fff}.nrow .r{text-align:right}.nrow .r b{font-size:1.9rem;letter-spacing:-.02em}.nrow small{display:block;color:#b9c4d8;font-size:.88rem}
+.wrap.narrow{max-width:820px}.nsec h2.ctr{margin-bottom:28px}
+.foot a{white-space:nowrap}
+@media (max-width:900px){.ncards,.nwhy,.nprice{grid-template-columns:1fr}.nprice{padding:36px 26px;gap:28px}.nwhy{gap:26px}}
+@media (max-width:600px){.nh{padding:48px 0 24px}.nh .wrap{gap:18px}.ncta{flex-direction:column;align-self:stretch}.ncta .btn{justify-content:center}
+  .nframe{padding:10px;border-radius:18px}.nsec{padding:72px 0 0}.nsec.nend{padding:72px 0 56px}.ncard{padding:22px;gap:14px;border-radius:20px}.nph h3{font-size:1.35rem}
+  .nwhy>div{display:grid;grid-template-columns:44px 1fr;column-gap:14px}.nwhy>div .nwi{grid-row:span 2}.nwhy h3{margin:0 0 4px}
+  .nrow{padding:16px 18px}.nrow .r b{font-size:1.4rem}.top .signin span{display:inline}}
+.nfoot .btn{padding:11px 22px}

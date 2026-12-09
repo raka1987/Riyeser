@@ -116,6 +116,8 @@ const IC = {   // small line icons (24x24), drawn with currentColor
   users: '<circle cx="9" cy="8" r="3.2"/><path d="M3 19.5c.6-3.3 3-5 6-5s5.4 1.7 6 5"/><path d="M15.5 5.2a3 3 0 0 1 0 5.6M18 14.8c1.6.7 2.7 2.3 3 4.7"/>',
   lock: '<rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3M12 14.5v2.5"/>',
   kitchen: '<path d="M6 13a6 6 0 0 1 12 0zM3 16h18M12 7V5"/><path d="M5 19h14"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/>',
+  shield: '<path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/><path d="M9 12l2 2 4-4"/>', user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',
 };
 const ic = (k) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k] || ''}</svg>`;
 // The stylesheet's address changes whenever it does, so a browser or Cloudflare never pairs new pages with an old copy
@@ -141,10 +143,11 @@ ${home ? verifyTags() : ''}${iconLinks(up)}
 <a class="skip" href="#main">Skip to the content</a>
 <header class="top"><div class="wrap"><a class="logo" href="${up || './'}" aria-label="Riyeser home"><img src="${up}assets/logo-wordmark.svg" alt="Riyeser" width="103" height="32"></a>
 <nav aria-label="Main">${nav.map(([h, l, k]) => { const p = ON.find((x) => x.id === k); return `<a href="${h}"${k === active ? ' aria-current="page"' : ''}>${p ? `<img src="${up}assets/icons/${p.icon}.svg" alt="" width="20" height="20">` : ''}${l}</a>`; }).join('')}</nav>
-<div class="acts"><a class="ghost" href="${up}link/">Sign in</a><a class="btn p sm" href="${up}${SIGNUP}">Start free</a></div></div></header>
+<div class="acts"><a class="btn sm rnd signin" href="${up}link/">${ic('user')}<span>Sign in</span></a><a class="btn p sm rnd" href="${up}${SIGNUP}">Start free</a>
+<details class="mnav"><summary aria-label="Menu"><span></span></summary><div class="mpanel">${nav.map(([h, l, k]) => `<a href="${h}"${k === active ? ' aria-current="page"' : ''}>${l}</a>`).join('')}<a href="${up}link/">Sign in to your account</a><a class="btn p" href="${up}${SIGNUP}">Start free for ${TRIAL}</a></div></details></div></div></header>
 <main id="main">${body(up)}</main>
 <footer class="foot"><div class="wrap"><img src="${up}assets/logo-wordmark.svg" alt="Riyeser" width="84" height="26">
-<nav aria-label="Footer">${ON.map((p) => `<a href="${up}products/${p.id}.html">${p.name}</a>`).join('')}<a href="${up}pricing.html">Pricing</a><a href="${up}status/">Service status</a><a href="${up}terms.html">Terms</a><a href="mailto:${EMAIL}">${EMAIL}</a></nav>
+<nav aria-label="Footer">${ON.map((p) => `<a href="${up}products/${p.id}.html">${p.name}</a>`).join('')}<a href="${up}pricing.html">Pricing</a><a href="${up}link/">Sign in</a><a href="${up}status/">Service status</a><a href="${up}terms.html">Terms</a><a href="mailto:${EMAIL}">${EMAIL}</a></nav>
 <span>© ${new Date().getFullYear()} Riyeser</span></div></footer>
 ${TRAFFIC}
 </body>
@@ -180,40 +183,47 @@ const FAQ = [
 ];
 const faqHtml = () => `<div class="faq">${FAQ.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}</div>`;
 const band = (up) => `<section class="band"><div class="wrap"><h2>Start free today</h2><p>${TRIAL} free. No card. Cancel any time.</p><div class="cta"><a class="btn p big" href="${up}${SIGNUP}">Start free</a><a class="btn big ghostw" href="mailto:${EMAIL}">Talk to us</a></div></div></section>`;
-const WHY = [
-  ['win', 'Works offline', 'The Windows programs keep working when the internet drops, and your records stay on your own PC.'],
-  ['gst', 'Your country’s tax', 'GST, VAT or sales tax, your currency and your tax number, on every invoice and receipt.'],
-  ['card', 'One simple price', `A flat monthly price in US dollars, ${TRIAL} free, no card to start and no lock-in.`],
-  ['users', 'Real people to help', `Questions or a problem? Email ${EMAIL} and a person who knows the product will answer.`],
-];
 
-// Home: every available product gets the same spotlight, in its own colour.
-const [P1, P2] = available();
+// Home (owner, 10 Dec 2026: "a clean modern layout", approved from the design canvas): a centred hero with Start free and
+// Sign in, a screenshot with a tab per product, a card per product in its colour, three reasons, the prices on a navy
+// band, questions and a last call. Every product comes from content/products.mjs.
+const SIGNIN = 'link/';
+const REASONS = [
+  ['globe', 'Made for anywhere', 'GST, VAT or sales tax, in your currency. Prices in US dollars, the same everywhere.'],
+  ['win', 'Your records on your PC', 'The Windows apps keep working offline. Your data stays with you.'],
+  ['shield', 'One account for everything', 'Sign in once. Add your team, choose who uses which app, and see your billing in one place.'],
+];
+const [P1] = available();
 page({ path: 'index.html', home: true, title: `Riyeser: ${available().map((p) => p.name).join(' and ')} for small businesses`,
   description: `Simple software for small businesses around the world: ${available().map((p) => `${p.name} (${priceSummary(p)})`).join(' and ')}. Free for ${TRIAL}, no card.`,
-  body: (up) => `<section class="hero home"><div class="wrap split">
-  <div class="htxt"><span class="eyebrow">New: ${available().map((p) => esc(p.name)).join(' and ')}, rebuilt from the ground up</span>
-  <h1>Simple software to run your business.</h1>
-  <p class="lead">${available().map((p) => `<b>${esc(p.name)}</b>: ${esc(p.tagline.charAt(0).toLowerCase() + p.tagline.slice(1))}`).join(' ')} Use one, or both: each has its own simple price.</p>
-  <div class="cta left"><a class="btn p big" href="${up}${SIGNUP}">Start free for ${TRIAL}</a><a class="btn big" href="${up}pricing.html">See pricing</a></div>
-  <div class="chips">${available().map((p) => `<a class="chip" style="${acc(p)}" href="${up}products/${p.id}.html">${appIcon(p, up, 28)}<span><b>${esc(p.name)}</b><small>${usd(p.price)}${per(p)}</small></span>${ic('arrow')}</a>`).join('')}</div></div>
-  <div class="hvis">${P2 ? shotWin(P2, 0, up, 'back', false) : ''}${shotWin(P1, 0, up, 'front', false)}${phoneOf(P1, up)}</div></div></section>
+  body: (up) => `<section class="nh"><div class="wrap">
+  <span class="nbadge"><b>New</b>${available().map((p) => esc(p.name)).join(' and ')}, rebuilt from the ground up</span>
+  <h1>Run your business.<br><span>Not your software.</span></h1>
+  <p class="nlead">Simple apps for small businesses anywhere. ${available().map((p) => `<b>${esc(p.name)}</b>: ${esc(p.tagline.charAt(0).toLowerCase() + p.tagline.slice(1))}`).join(' ')} Each has its own fair price.</p>
+  <div class="ncta"><a class="btn p big rnd" href="${up}${SIGNUP}">Start free for ${TRIAL} ${ic('arrow')}</a><a class="btn big rnd" href="${up}${SIGNIN}">Sign in to your account</a></div>
+  <p class="fine">No card needed · Cancel any time · Works offline on Windows</p></div></section>
 
-  <section class="sec"><div class="wrap"><div class="shead"><h2>Pick what your business needs</h2><p>Each product does one job well, with its own simple price. More are on the way.</p></div>
-  ${available().map((p, i) => `<article class="spot${i % 2 ? ' flip' : ''}" style="${acc(p)}"><div class="stxt">
-    <div class="phd">${appIcon(p, up, 48)}<div><span class="kick">${esc(p.kicker || '')}</span><h2>${esc(p.name)}</h2></div></div>
-    <p class="big">${esc(p.blurb)}</p>${checks(p.highlights || p.features.slice(0, 4).map((f) => f[1]))}
-    <div class="sfoot">${priceLine(p)}</div>
-    <div class="cta left"><a class="btn acc" href="${up}products/${p.id}.html">See ${esc(p.name)} ${ic('arrow')}</a><a class="btn" href="${up}${SIGNUP}">Start free</a></div></div>
-    <div class="svis">${shotWin(p, 0, up, 'main')}${p.shots[1] ? shotWin(p, 1, up, 'second') : ''}</div></article>`).join('')}
+  <section class="nshow"><style>${available().map((p) => `#show-${p.id}:checked~.nframe [data-show="${p.id}"]{display:block}#show-${p.id}:checked~.ntabs label[for="show-${p.id}"]{background:var(--navy);border-color:var(--navy);color:#fff}#show-${p.id}:focus-visible~.ntabs label[for="show-${p.id}"]{outline:3px solid #93b4ff;outline-offset:2px}`).join('')}</style><div class="wrap">
+  ${available().map((p, i) => `<input type="radio" name="show" id="show-${p.id}" class="nr"${i ? '' : ' checked'}>`).join('')}
+  <div class="ntabs" role="tablist">${available().map((p) => `<label for="show-${p.id}" style="${acc(p)}">${esc(p.name)}</label>`).join('')}</div>
+  <div class="nframe">${available().map((p) => `<div class="npic" data-show="${p.id}">${shotWin(p, 0, up, 'flat', p !== P1)}</div>`).join('')}</div></div></section>
+
+  <section class="nsec" id="apps"><div class="wrap"><div class="nhead"><span class="nkick">Our apps</span><h2>Pick what your business needs</h2></div>
+  <div class="ncards">${available().map((p) => `<article class="ncard" style="${acc(p)}">
+    <div class="nph"><span class="nic">${appIcon(p, up, 30)}</span><div><h3>${esc(p.name)}</h3><p>${esc(p.kicker || '')}</p></div></div>
+    <p class="nbl">${esc(p.blurb)}</p>${checks((p.highlights || []).slice(0, 3))}
+    <a class="npic2" href="${up}products/${p.id}.html">${shotWin(p, 1, up, 'flat')}</a>
+    <div class="nfoot"><div><b>${usd(p.price)}</b><span> / month${p.per === 'terminal' ? ' per till' : ` · ${p.users} users`}</span></div><a class="btn rnd acc" href="${up}products/${p.id}.html">Explore ${esc(p.name)}</a></div></article>`).join('')}</div>
   ${soon().map((p) => `<div class="card prod soon">${appIcon(p, up, 44)}<div><h3>${esc(p.name)} <span class="pill soon">Coming soon</span></h3><p>${esc(p.blurb)}</p></div></div>`).join('')}</div></section>
 
-  <section class="sec soft"><div class="wrap"><div class="shead"><h2>Why businesses choose Riyeser</h2></div>
-  <div class="grid g4">${WHY.map(([k, t, d]) => `<div class="feat plain"><div class="ic">${ic(k)}</div><h3>${esc(t)}</h3><p>${esc(d)}</p></div>`).join('')}</div></div></section>
+  <section class="nsec"><div class="wrap"><div class="nwhy">${REASONS.map(([k, t, d]) => `<div><span class="nwi">${ic(k)}</span><h3>${esc(t)}</h3><p>${esc(d)}</p></div>`).join('')}</div></div></section>
 
-  <section class="sec"><div class="wrap"><div class="shead"><h2>Simple pricing</h2><p>One price per product, in US dollars. Free for ${TRIAL}, no card.</p></div>${plans(up)}</div></section>
-  <section class="sec soft"><div class="wrap"><div class="shead"><h2>Questions</h2></div>${faqHtml()}</div></section>
-  ${band(up)}` });
+  <section class="nsec" id="pricing"><div class="wrap"><div class="nprice"><div><h2>Simple prices.<br>No bundles.</h2><p>Pay only for the app you use. Every app is free for ${TRIAL}, no card needed.</p><a class="btn big rnd white" href="${up}${SIGNUP}">Start free for ${TRIAL}</a></div>
+  <div class="nrows">${available().map((p) => `<a class="nrow" href="${up}products/${p.id}.html"><div><b>${esc(p.name)}</b><small>${esc(p.per === 'terminal' ? who(p) : `${p.users} users included`)}</small></div><div class="r"><b>${usd(p.price)}</b><small>a month${p.per === 'terminal' ? ' per till' : ''}</small></div></a>`).join('')}</div></div></div></section>
+
+  <section class="nsec" id="faq"><div class="wrap narrow"><h2 class="ctr">Questions</h2>${faqHtml()}</div></section>
+  <section class="nsec nend"><div class="wrap"><h2>Ready when you are.</h2><p>Create your account in a minute. Already with us? Sign in.</p>
+  <div class="ncta"><a class="btn p big rnd" href="${up}${SIGNUP}">Start free</a><a class="btn big rnd" href="${up}${SIGNIN}">Sign in</a></div></div></section>` });
 
 // A page per available product, in its colour, with a section menu and the other products at the end.
 for (const p of available()) page({ path: `products/${p.id}.html`, active: p.id, title: `Riyeser ${p.name}: ${p.tagline.replace(/\.$/, '')}`,
