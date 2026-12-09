@@ -194,7 +194,10 @@ const IC = {   // small line icons (24x24), drawn with currentColor
   lock: '<rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3M12 14.5v2.5"/>',
   kitchen: '<path d="M6 13a6 6 0 0 1 12 0zM3 16h18M12 7V5"/><path d="M5 19h14"/>',
 };
-const ic = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k] || ''}</svg>`;
+const ic = (k) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k] || ''}</svg>`;
+// The stylesheet's address changes whenever it does, so a browser or Cloudflare never pairs new pages with an old copy
+// (9 Dec 2026: phones showed the new home with the old stylesheet, and its icons filled the screen).
+const SITE_CSS_V = createHash('sha256').update(readFileSync(join(ROOT, 'assets', 'site-new.css'))).digest('hex').slice(0, 8);
 const shell = ({ path, title, description, body, home = false, active = '' }) => {
   const up = SUBFOLDER ? BASE : '../'.repeat(path.split('/').length - 1);
   const ON = available();
@@ -209,7 +212,7 @@ const shell = ({ path, title, description, body, home = false, active = '' }) =>
 <link rel="canonical" href="${SITE}/${path.replace(/(^|\/)index\.html$/, '$1')}">
 <meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(description)}"><meta property="og:image" content="${SITE}/assets/inv/dashboard.webp">
 ${home ? verifyTags() : ''}${iconLinks(up)}
-<link rel="stylesheet" href="${up}assets/site-new.css">
+<link rel="stylesheet" href="${up}assets/site-new.css?v=${SITE_CSS_V}">
 </head>
 <body>
 <a class="skip" href="#main">Skip to the content</a>
