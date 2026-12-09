@@ -161,7 +161,7 @@ def test_other_apps_link_to_bookings(tmp_path, monkeypatch, edition):
     r = c.get("/bookings/")
     assert r.status_code == 302 and r.headers["Location"].endswith("/setup/bookings-app")
     page = c.get("/setup/bookings-app").get_data(as_text=True)
-    assert "/download/bookings.html" in page and "same company file" in page
+    assert "Riyeser Bookings is being rebuilt" in page and "/download/" not in page   # deleted, 9 Dec 2026
 
 
 def test_customer_page_lists_their_bookings(tmp_path, monkeypatch):

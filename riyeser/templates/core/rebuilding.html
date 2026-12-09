@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% block title %}{{ name }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ name }} is being rebuilt</h1>
+<p class="sub">Riyeser is rebuilding its programs one at a time, starting with Riyeser Invoices and Riyeser POS.</p></div></div>
+<div class="card">
+  <p>{{ name }} isn't available to download right now. It will come back as a new program.</p>
+  <p>Nothing in your company file is lost: everything you made stays here, and opens again when {{ name }} is back.</p>
+  <a class="btn" href="{{ site }}" rel="noopener">See what's on riyeser.com</a>
+</div>
+{% endblock %}

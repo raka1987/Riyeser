@@ -259,7 +259,7 @@ def test_other_apps_dont_show_estimate_menus(tmp_path, monkeypatch):
         assert "New estimate" not in page and "/estimate/" not in page
         r = c.get("/estimate/")
         assert r.status_code == 302 and r.headers["Location"].endswith("/setup/estimate-app"), edition
-        assert "Download Riyeser Estimate" in c.get("/setup/estimate-app").get_data(as_text=True)
+        assert "Riyeser Estimate is being rebuilt" in c.get("/setup/estimate-app").get_data(as_text=True)   # deleted, 9 Dec 2026
 
 
 def test_measure_price_quote_and_remeasure(tmp_path, monkeypatch):

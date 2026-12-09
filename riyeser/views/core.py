@@ -254,7 +254,16 @@ def reverse(eid):
 def upgrade():
     """Accounting Basics or Accounting Plus: what each has, and how to move between the two apps."""
     from ..edition import app_edition
-    return render_template("core/upgrade.html", here=g.company["edition"], separate_apps=bool(app_edition()))
+    if app_edition():   # the Accounting Basics and Plus programs were deleted (owner, 9 Dec 2026): nothing to download
+        return rebuilding("Riyeser Accounting")
+    return render_template("core/upgrade.html", here=g.company["edition"], separate_apps=False)
+
+
+def rebuilding(name):
+    """Owner, 9 Dec 2026: "delete all other apps besides Invoices and POS, I am going to rebuild each one". A page that
+    used to offer another program's download says it's being rebuilt; nothing in the company file is lost."""
+    from ..edition import SITE
+    return render_template("core/rebuilding.html", name=name, site=SITE + "/")
 
 
 @bp.route("/setup/linked", methods=["GET", "POST"])
@@ -278,31 +287,20 @@ def linked():
 
 @bp.route("/setup/bookings-app", methods=["GET", "POST"])
 def bookings_app():
-    """In Accounting, Invoices and POS: Riyeser Bookings is its own app, on the same company file. Installed on this
-    computer: open it (POS 2.11.3: this page used to offer the download even when Bookings was installed)."""
-    from ..edition import download_url
-    from ..db import BOOKINGS_APP
-    from .links import app_exe, open_app, _local_desktop
-    exe = app_exe(BOOKINGS_APP["app"]) if _local_desktop() else None
-    if request.method == "POST" and exe:
-        open_app(exe)
-        flash("Opening Riyeser Bookings…", "ok")
-        return redirect(url_for("core.bookings_app"))
-    return render_template("core/bookings_app.html", download=download_url("bookings"), installed=bool(exe))
+    """Riyeser Bookings was deleted while Riyeser is rebuilt (owner, 9 Dec 2026)."""
+    return rebuilding("Riyeser Bookings")
 
 
 @bp.route("/setup/estimate-app")
 def estimate_app():
-    """In the other apps: Riyeser Estimate is its own app, on the same company file."""
-    from ..edition import download_url
-    return render_template("core/estimate_app.html", download=download_url("estimate"))
+    """Riyeser Estimate was deleted while Riyeser is rebuilt (owner, 9 Dec 2026)."""
+    return rebuilding("Riyeser Estimate")
 
 
 @bp.route("/setup/accounting-basics")
 def invoices_upgrade():
-    """Riyeser Invoices: what Accounting Basics adds, and where to get it."""
-    from ..edition import download_url
-    return render_template("core/invoices_upgrade.html", basics_url=download_url("basic"))
+    """Riyeser Invoices: Accounting Basics was deleted while Riyeser is rebuilt (owner, 9 Dec 2026)."""
+    return rebuilding("Riyeser Accounting Basics")
 
 
 @bp.route("/setup/company", methods=["GET", "POST"])
