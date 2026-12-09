@@ -21,7 +21,7 @@ const offlineFetch = async () => { throw new Error('getaddrinfo ENOTFOUND (offli
 test('welcome screen: "Welcome to Riyeser", Just try it first, then the sample business and the account choices, smaller', () => {
   const html = ui.startHtml();
   assert.match(html, /<h1>Welcome to Riyeser<\/h1>/);
-  assert.match(html, /class="wbig wmain wprimary" data-w="try"><span class="wi">🚀<\/span><b>Just try it — no account needed<\/b><small>Start using the programs on this PC straight away\. Free programs stay free; the others are free for 90 days\.<\/small>/);
+  assert.match(html, /class="wbig wmain wprimary" data-w="try"><span class="wi">🚀<\/span><b>Just try it — no account needed<\/b><small>Start using the programs on this PC straight away\. Free programs stay free; the others are free for 30 days\.<\/small>/);
   // order: try, demo, sign in, join, create an account, my own business, set up later, restore
   const at = order(html, ['try', 'demo', 'signin', 'join', 'signup', 'blank', 'later', 'restore']);
   assert.ok(at.every((x) => x > 0), JSON.stringify(at));
@@ -88,11 +88,11 @@ test('try path offline, as the main process does it: company.json on this PC, so
   assert.equal(online.readCompany(appData).kind, 'personal');
 });
 
-test('the free trial needs no account and no internet: 90 days from first use, exactly as before', () => {
+test('the free trial needs no account and no internet: 30 days from first use, exactly as before', () => {
   const appData = tmp();
   assert.equal(online.readCompany(appData), null);
   const s = licence.status(appData);
-  assert.equal(s.mode, 'trial'); assert.equal(s.daysLeft, licence.TRIAL_DAYS); assert.equal(licence.TRIAL_DAYS, 90);
+  assert.equal(s.mode, 'trial'); assert.equal(s.daysLeft, licence.TRIAL_DAYS); assert.equal(licence.TRIAL_DAYS, 30);
   assert.equal(s.online, undefined);
   const lic = require('../src/renderer/licence-ui');
   assert.equal(lic.programStatus('payroll', s).text, `Free trial, ${licence.TRIAL_DAYS} days left`);

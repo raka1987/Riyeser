@@ -6,12 +6,12 @@ const DAY = 86400000;
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'lic-'));
 const fakeFetch = (body) => async () => ({ ok: true, json: async () => body });
 
-test('licence: 90-day trial, counts down, then expires without losing anything', () => {
+test('licence: 30-day trial, counts down, then expires without losing anything', () => {
   const dir = tmp(); const t0 = Date.parse('2026-01-01T00:00:00Z');
   assert.equal(lic.status(dir, t0).mode, 'trial');
-  assert.equal(lic.status(dir, t0).daysLeft, 90);
-  assert.equal(lic.status(dir, t0 + 80 * DAY).daysLeft, 10);
-  const end = lic.status(dir, t0 + 91 * DAY);
+  assert.equal(lic.status(dir, t0).daysLeft, 30);
+  assert.equal(lic.status(dir, t0 + 20 * DAY).daysLeft, 10);
+  const end = lic.status(dir, t0 + 31 * DAY);
   assert.equal(end.mode, 'expired'); assert.match(end.message, /still here/);
   assert.ok(fs.existsSync(lic.licenceFile(dir)));
 });
@@ -39,5 +39,5 @@ test('licence: refused keys and cancelled subscriptions', async () => {
   const gone = await lic.recheck(dir, { fetchFn: fakeFetch({ valid: false, license_key: { status: 'expired' }, meta: {} }), now: t0 + 5 * DAY });
   assert.equal(gone.mode, 'expired'); assert.match(gone.message, /ended/);
   const removed = await lic.remove(dir, { fetchFn: fakeFetch({ deactivated: true }), now: t0 + 5 * DAY });
-  assert.equal(removed.mode, 'trial'); // trial date kept: still inside the first 90 days here
+  assert.equal(removed.mode, 'trial'); // trial date kept: still inside the first 30 days here
 });

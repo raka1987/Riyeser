@@ -622,7 +622,7 @@
       manage: [{ id: 'syd1', host: 'relay.riyeser.com', region: 'Sydney', online: true, priority: 1, managed: true, last_seen: new Date().toISOString(), version: '1.1.0' }, { id: 'mel1', host: 'relay2.riyeser.com', region: 'Melbourne', online: true, priority: 2, shared: true, last_seen: new Date().toISOString(), version: '1.1.0' }],
       offices: [{ office_id: 'lo-demo-suva', pc_name: 'SUVA-OFFICE', relay: { state: 'off' }, revoked: false }, { office_id: 'lo-demo-nadi', pc_name: 'NADI-BRANCH', relay: { state: 'off' }, revoked: false }], devices: [] };
     // Demo file storage and Riyeser Link Chat. sessionStorage 'riyeser.demo.storage': 'nearly' = 85% of the 20 GB, 'full' = 1 MB
-    // left, 'off' = Riyeser Link Chat paused (its 90 days over, not paid: chat read-only).
+    // left, 'off' = Riyeser Link Chat paused (its 30 days over, not paid: chat read-only).
     const demoStore = (() => { let k = ''; try { k = sessionStorage.getItem('riyeser.demo.storage') || ''; } catch { /* private window */ }
       return k === 'full' ? { used: 20 * GB - 1048576, limit: 20 * GB, plus: true } : k === 'nearly' ? { used: 17 * GB, limit: 20 * GB, plus: true }
         : k === 'off' ? { used: 1.2 * GB, limit: 20 * GB, plus: false } : { used: 1.2 * GB, limit: 20 * GB, plus: true }; })();
@@ -729,7 +729,7 @@
       async resendSignup() {}, async publishedPrices() { return null; }, async provisionSignup() { return { status: 'member' }; },
       async subscription() { const te = new Date(Date.now() + 74 * 864e5).toISOString().slice(0, 10);
         return { plans: [{ plan: 'business', name: 'Business Suite', status: 'trial', trial_ends: te, days_left: 74 }, { plan: 'pro', name: 'Pro Tools', status: 'available', trial_ends: null, days_left: null }] }; },
-      async startPlanTrial(_w, plan) { return { plan, trial_ends: new Date(Date.now() + 90 * 864e5).toISOString().slice(0, 10) }; },
+      async startPlanTrial(_w, plan) { return { plan, trial_ends: new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10) }; },
       async emailMeDownload() { return { sent_to: me.email }; },
       async guestTicket() { return { ref: 'T-10250' }; },
       async conn(fn, args) { return cn(fn, args || {}); },
@@ -1110,13 +1110,13 @@
   }
   // Sign-up (customer experience brief, 2 Dec 2026; owner: no plan choice at sign-up): name, email, password and country.
   // The business is set up when the email is confirmed (provision_signup); the owner then chooses what to try (each plan
-  // free for 90 days from when they start it) and adds business details later under Account.
+  // free for 30 days from when they start it) and adds business details later under Account.
   const TERMS_VERSION = '2026-12';
   let LIVE_PRICES = null;   // the published price version (published_prices), so what's shown is what's on file
   const pp = (id, founding) => { const L = LIVE_PRICES && LIVE_PRICES.plans && LIVE_PRICES.plans[id]; return L ? Number(founding ? L.founding : L.list) : planPrice(id, founding); };
   function signupPrice() {
     if (!APPS_ON) return '';   // no programs to try while Riyeser is rebuilt
-    return '<p class="sumfree"><b>Try Riyeser free for 90 days.</b> No card needed. Choose what to try once you\'re signed in.</p>';
+    return '<p class="sumfree"><b>Try Riyeser free for 30 days.</b> No card needed. Choose what to try once you\'re signed in.</p>';
   }
   const pwScore = (pw) => { let n = 0; if (pw.length >= 8) n++; if (pw.length >= 12) n++; if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) n++; if (/\d/.test(pw)) n++; if (/[^A-Za-z0-9]/.test(pw)) n++; return pw.length < 8 ? 0 : Math.min(4, Math.max(1, n - 1)); };
   function gate(mode = 'in', note = '', email = '', keep = {}) {
@@ -1665,7 +1665,7 @@
     // Riyeser Estimate shows once the database sends it; its trial starts the first time it's used.
     return `<div class="plan">${[['basic', 'Accounting Basics'], ['plus', 'Accounting Plus'], ['bookings', 'Bookings'], ['calls', 'Riyeser Link Chat'], ['payroll', 'Payroll'], ['pos', 'POS'], ['as_built', 'As Built'], ['estimate', 'Riyeser Estimate']].filter(([k]) => k !== 'estimate' || (lic.modules || {})[k]).map(([k, n]) => { const v = (lic.modules || {})[k] || {};
         const d = (x) => (x ? new Date(x).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '');
-        const txt = v.status === 'active' ? `Paid${v.paid_until ? ' until ' + d(v.paid_until) : ''}` : v.status === 'trial' && v.starts_on_first_use && !v.trial_ends ? 'Free for 90 days from first use' : v.status === 'trial' ? `Free trial · ${v.days_left} day${v.days_left === 1 ? '' : 's'} left` : v.status === 'cancelled' ? (v.active ? 'Cancelled · works until ' + d(v.paid_until) : 'Cancelled') : 'Trial ended';
+        const txt = v.status === 'active' ? `Paid${v.paid_until ? ' until ' + d(v.paid_until) : ''}` : v.status === 'trial' && v.starts_on_first_use && !v.trial_ends ? 'Free for 30 days from first use' : v.status === 'trial' ? `Free trial · ${v.days_left} day${v.days_left === 1 ? '' : 's'} left` : v.status === 'cancelled' ? (v.active ? 'Cancelled · works until ' + d(v.paid_until) : 'Cancelled') : 'Trial ended';
         return `<div><span>${n}</span><span class="pl ${v.status === 'active' ? 'ok' : v.active ? (v.days_left <= 14 ? 'warn' : '') : 'bad'}">${txt}</span></div>`; }).join('')}
         ${lic.seats ? `<div><span>People</span><span class="pl">${peopleText(lic)}${lic.early_bird ? ' · founding price' : ''}</span></div>` : ''}</div>`;
   }
@@ -1803,7 +1803,7 @@
   const shortDay = (d) => new Date(d + (String(d).length === 10 ? 'T00:00:00' : '')).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
   function licLine(lic, key) {
     if (key === 'free') return '<span class="pl ok">Free forever</span>';
-    const v = lic && lic.modules && lic.modules[key]; if (!v) return '<span class="pl">Free for 90 days</span>';
+    const v = lic && lic.modules && lic.modules[key]; if (!v) return '<span class="pl">Free for 30 days</span>';
     if (v.status === 'active' && practiceMod(key)) return `<span class="pl">Practice payment (test)${v.paid_until ? ` to ${shortDay(v.paid_until)}` : ''}</span>`;
     if (v.status === 'active') return `<span class="pl ok">Paid${v.paid_until ? ` to ${shortDay(v.paid_until)}` : ''}</span>`;
     if (v.status === 'trial') return `<span class="pl${v.days_left <= 14 ? ' warn' : ''}">Free trial${v.trial_ends ? ` to ${shortDay(v.trial_ends)}` : ''} · ${v.days_left} day${v.days_left === 1 ? '' : 's'} left</span>`;
@@ -1846,7 +1846,7 @@
     if (p.status === 'trial') return `<span class="pl${p.days_left <= 14 ? ' warn' : ''}">Free trial</span><span class="cxwhen">Ends ${esc(longDay(p.trial_ends))} · ${p.days_left} day${p.days_left === 1 ? '' : 's'} left</span>`;
     if (p.status === 'active') return `<span class="pl ok">Paid</span>${p.paid_until ? `<span class="cxwhen">Paid to ${esc(longDay(p.paid_until))}</span>` : ''}`;
     if (p.status === 'cancelled') return `<span class="pl warn">Cancelled</span>${p.paid_until ? `<span class="cxwhen">Works until ${esc(longDay(p.paid_until))}</span>` : ''}`;
-    if (p.status === 'available') return '<span class="pl">Not started</span><span class="cxwhen">90 days free when you start it</span>';
+    if (p.status === 'available') return '<span class="pl">Not started</span><span class="cxwhen">30 days free when you start it</span>';
     return '<span class="pl bad">Trial ended</span><span class="cxwhen">Your records are kept. Activate to carry on with new work.</span>';
   }
   function subAction(p, owner) {
@@ -1871,12 +1871,12 @@
     const tiles = on.flatMap((p) => (PLAN_APPS[p.plan] || []).map(([icon, name, key]) => ({ icon, name, plan: p.name, key, status: p.status })));
     const appsHtml = `<section class="cxapps" aria-labelledby="cxappsh"><h2 id="cxappsh">Your applications</h2>
       ${tiles.length ? `<div class="cxtiles">${tiles.map((x) => `<a class="cxtile" href="${x.key === 'link' ? '#' : x.key === 'pro' ? '/pro/' : `/download/${x.key === 'accounting' ? 'accounting-plus' : x.key}.html`}"${x.key === 'link' ? ' data-cxopen="link"' : ''}><img src="/assets/icons/${x.icon}.svg" alt="" width="40" height="40"><span><b>${esc(x.name)}</b><small>${esc(x.plan)}</small></span></a>`).join('')}</div>`
-        : `<p class="muted">${sub ? 'Choose what to try: press Start free trial on Business Suite or Pro Tools above. Each is free for 90 days.' : ''}</p>`}
+        : `<p class="muted">${sub ? 'Choose what to try: press Start free trial on Business Suite or Pro Tools above. Each is free for 30 days.' : ''}</p>`}
       <p class="muted small">Always free: <a href="/download/central.html">Riyeser Central</a> and the <a href="/tools/">Free Tools</a>.</p></section>`;
     return `<section class="cxsec" id="cx-home" aria-labelledby="cxhomeh">
       <h1 id="cxhomeh">Welcome${(S.people.find((x) => x.user_id === S.user.id) || {}).display_name ? ', ' + esc((S.people.find((x) => x.user_id === S.user.id) || {}).display_name.split(' ')[0]) : ''}</h1>
       ${S.welcome ? '<p class="cxready" role="status">Your account is ready.</p>' : ''}
-      <div class="cxgrid"><section class="cxcard cxsub" id="cxsub" aria-labelledby="cxsubh"><div><h2 id="cxsubh">${none ? 'Choose what to try' : 'Your subscription'}</h2>${none ? `<p class="muted small">${owner ? 'Each plan is free for 90 days from when you start it. No card needed.' : 'The owner chooses which plans to try.'}</p>` : ''}${plansHtml}</div></section>${central}</div>
+      <div class="cxgrid"><section class="cxcard cxsub" id="cxsub" aria-labelledby="cxsubh"><div><h2 id="cxsubh">${none ? 'Choose what to try' : 'Your subscription'}</h2>${none ? `<p class="muted small">${owner ? 'Each plan is free for 30 days from when you start it. No card needed.' : 'The owner chooses which plans to try.'}</p>` : ''}${plansHtml}</div></section>${central}</div>
       ${appsHtml}</section>`;
   }
   // While Riyeser is rebuilt (APPS_ON off): a welcome and a plain note instead of plans, Central and the applications.
@@ -1907,10 +1907,10 @@
         ${APPS_ON ? cxHomeHtml(owner) : cxFreshHtml()}
         ${APPS_ON || CHAT_ON ? `<section class="cxsec" id="cx-apps" aria-labelledby="cxappsh2"><h2 class="cxh" id="cxappsh2">Apps</h2>
         ${CHAT_ON ? `<h3 class="hsec">Riyeser Link Chat</h3>
-        ${linkOff() ? `<div class="hnote lk-lock" id="hlinkoff" role="status"><b>Riyeser Link Chat is paused: chat is read-only.</b> Its 90 free days have ended. Everyone can still read every message, and nothing is deleted. ${owner ? `To send messages again, add Riyeser Link Chat to your plan (${usd(PRICE_LINK)} per business/month, ${PRICE.users_included} people included). <button class="btn p sm" id="haddlink">Add Riyeser Link Chat</button>` : `To send messages again, ask the owner to add Riyeser Link Chat on the Riyeser home page (Add to my plan).`}</div>` : ''}
+        ${linkOff() ? `<div class="hnote lk-lock" id="hlinkoff" role="status"><b>Riyeser Link Chat is paused: chat is read-only.</b> Its 30 free days have ended. Everyone can still read every message, and nothing is deleted. ${owner ? `To send messages again, add Riyeser Link Chat to your plan (${usd(PRICE_LINK)} per business/month, ${PRICE.users_included} people included). <button class="btn p sm" id="haddlink">Add Riyeser Link Chat</button>` : `To send messages again, ask the owner to add Riyeser Link Chat on the Riyeser home page (Add to my plan).`}</div>` : ''}
         <div class="happs"><div class="happ hteam"><img src="/assets/icons/link.svg" alt=""><div><b>Riyeser Link Chat${unread ? ` <span class="badge">${unread}</span>` : ''}</b>
           <small>Business chat features for the people you work with, your staff and other locations: channels, direct messages and shared files. Included in Riyeser Business Suite.</small>
-          ${linkOff() ? `<span class="pl bad">Read-only</span>` : ''} ${!owner ? '' : calls ? licLine(lic, 'calls') : '<span class="pl">Free for 90 days</span>'}</div>
+          ${linkOff() ? `<span class="pl bad">Read-only</span>` : ''} ${!owner ? '' : calls ? licLine(lic, 'calls') : '<span class="pl">Free for 30 days</span>'}</div>
           <div class="hbtns"><button class="btn p sm" id="hchat">Open</button><a class="btn sm" href="${REL}RiyeserTeam-Setup.exe">Download for Windows</a></div></div>
           ${CALLS_ON && admin ? `<button class="happ hphones" id="hphones"><img src="/assets/icons/link-office.svg" alt=""><div><b>Phones</b><small>Desk phones and Riyeser Link Office: the server address for phones, who has which phone, passwords and Do not disturb.</small>${calls && owner ? licLine(lic, 'calls') : ''}</div><span class="go">Open →</span></button>` : ''}
           ${CALLS_ON ? '' : '<!--'}<button class="happ hphones" id="hmyphone"><img src="/assets/icons/link-office.svg" alt=""><div><b>My phone</b><small>Your extension, your desk phone, and how to set it up. Do not disturb.</small></div><span class="go">Open →</span></button>${CALLS_ON ? '' : '-->'}</div>` : ''}
@@ -2090,7 +2090,7 @@
     if (!isOwner()) {
       const ownerP = S.people.find((p) => p.role === 'owner');
       return modal(`<h3>Add to the plan</h3><p>Only the owner of ${esc(S.team.name)}${ownerP ? ` (${esc(ownerP.display_name)})` : ''} can pay for Riyeser. Ask them to sign in at riyeser.com/link and choose <b>Add to my plan</b>.</p>
-        ${add.length ? `<p>You picked: <b>${esc(add.map(modLabel).join(', '))}</b>. ${buy ? '' : 'It\'s free for 90 days in the meantime.'}</p>` : ''}<div class="mfoot"><button class="btn p" id="cl">OK</button></div>`, (d, close) => { d.querySelector('#cl').onclick = close; });
+        ${add.length ? `<p>You picked: <b>${esc(add.map(modLabel).join(', '))}</b>. ${buy ? '' : 'It\'s free for 30 days in the meantime.'}</p>` : ''}<div class="mfoot"><button class="btn p" id="cl">OK</button></div>`, (d, close) => { d.querySelector('#cl').onclick = close; });
     }
     if (S.billing === undefined) await loadBilling();
     if (!S.billing) return modal('<h3>Add to my plan</h3><p>Paying online is still being switched on. Email info@riyeser.com with the programs you want, and we\'ll send you an invoice.</p><div class="mfoot"><button class="btn p" id="cl">OK</button></div>', (d, close) => { d.querySelector('#cl').onclick = close; });
@@ -2113,7 +2113,7 @@
     const t0 = Math.max(PRICE.tills_included, Number(tills) || (lic.seats && lic.seats.tills) || PRICE.tills_included);
     const state = (p) => { const v = L[p.mods[0]] || {}; const m = p.mods[0]; return v.status === 'active' && practiceMod(m) ? 'Practice payment (test): not paid for real' : v.status === 'active' ? `Paid to ${shortDay(v.paid_until)}` : v.status === 'trial' ? `Free trial · ${v.days_left} day${v.days_left === 1 ? '' : 's'} left` : v.status === 'cancelled' && v.active ? `Works to ${shortDay(v.paid_until)}` : 'Not active'; };
     modal(`<h3>${buy ? '➕ Add to my plan / Pay' : '➕ Add to my plan'}</h3>
-      <p>${buy ? 'Choose what to pay for.' : 'You\'re on the 90-day free trial: nothing to pay today. When you\'re ready, choose what to pay for here.'} Two plans, each one price per business in US dollars with ${PRICE.users_included} users included (POS: ${PRICE.tills_included} registers and unlimited cashiers; multi-branch coming soon). Your accountant is free.</p>
+      <p>${buy ? 'Choose what to pay for.' : 'You\'re on the 30-day free trial: nothing to pay today. When you\'re ready, choose what to pay for here.'} Two plans, each one price per business in US dollars with ${PRICE.users_included} users included (POS: ${PRICE.tills_included} registers and unlimited cashiers; multi-branch coming soon). Your accountant is free.</p>
       <form id="apf"><div class="apmods">${PLANS.map((p) => `<div class="apm" data-row="${p.id}"${focus && !chosen.includes(p.id) ? ' hidden data-more="1"' : ''}><label class="apmc"><input type="checkbox" name="m" value="${p.id}"${chosen.includes(p.id) ? ' checked' : ''}><span><b>${p.name}</b><small>${usd(planPrice(p.id))} a month (founding price) · ${esc(p.has)} · ${esc(state(p))}</small></span></label>
         <label class="apn"><span>Users</span><input name="u_${p.id}" data-u="${p.id}" type="number" min="${p.id === 'business' ? linkPeople : 1}" max="500" value="${u0(p)}" inputmode="numeric" aria-label="${esc(`Users for ${p.name}`)}"></label>
         ${p.id === 'business' ? `<label class="apn"><span>POS registers</span><input name="u_tills" data-u="tills" type="number" min="1" max="100" value="${t0}" inputmode="numeric" aria-label="POS registers"></label>` : ''}</div>`).join('')}${S.testOk ? `<div class="apm aptest" data-row="payment_test"><label class="apmc"><input type="checkbox" name="m" value="payment_test"${chosen.includes('payment_test') ? ' checked' : ''}><span><b>Payment test (US$1)</b><small>Only you see this. Pays US$1 today to test real payments; switches nothing on. Cancel it in Billing afterwards.</small></span></label></div>` : ''}</div>
@@ -2154,7 +2154,7 @@
         // PAYPAL-LIVE: only when PayPal isn't ready AND bank transfer isn't set up (an existing subscription isn't "opening soon")
         const soon = d.querySelector('#apsoon'); soon.hidden = !bill.mods.length || ppReady || bankOn;
         if (!soon.hidden) { const te = bill.mods.map((m) => (L[m] || {})).filter((v) => v.status === 'trial' && v.trial_ends).map((v) => v.trial_ends).sort()[0];
-          soon.textContent = `Online payments are opening soon. ${te ? `Your free trial runs until ${shortDay(te)}` : 'Your 90-day free trial starts today'}, so there's nothing to pay yet.`; }
+          soon.textContent = `Online payments are opening soon. ${te ? `Your free trial runs until ${shortDay(te)}` : 'Your 30-day free trial starts today'}, so there's nothing to pay yet.`; }
         // the database's quote: the same total, and the early bird if this business can have it
         // (the early bird and when-charged lines keep their text until the new quote is in, so nothing jumps under the pointer)
         const n = ++qn; quote = null;
@@ -3995,7 +3995,7 @@
     try { await api.rejoinChannel(id); await loadPrefs(); await loadChans(); openChannel(id); } catch (err) { tell(plainError(err)); }
   }
   // An archived channel is read-only: the box to type in is swapped for a note (and Unarchive, for whoever may).
-  // Riyeser Link Chat off (its 90 days over, not paid): every chat is read-only the same way, with how to add it.
+  // Riyeser Link Chat off (its 30 days over, not paid): every chat is read-only the same way, with how to add it.
   function composerState() {
     const f = document.getElementById('comp'); if (!f) return;
     const c = S.ch; const off = linkOff(); const ro = !!(c && c.archived) || off; f.hidden = ro;
@@ -4005,7 +4005,7 @@
     if (off) {
       const ownerP = S.people.find((p) => p.role === 'owner');
       bar.className = 'lk-archbar lk-lock';
-      bar.innerHTML = `${ic('lock')}<span><b>Riyeser Link Chat is paused, so chat is read-only.</b> Its 90 free days have ended. You can still read every message; nothing is deleted. ${isOwner() ? `To send messages again, add Riyeser Link Chat to your plan (${usd(PRICE_LINK)} a month, ${PRICE.users_included} people included).` : `To send messages again, ask the owner${ownerP && ownerP.user_id !== S.user.id ? ` (${esc(ownerP.display_name)})` : ''} to add Riyeser Link Chat on the Riyeser home page: <b>Add to my plan</b>.`}</span>${isOwner() ? '<button class="btn sm p" id="addlink">Add Riyeser Link Chat</button>' : ''}`;
+      bar.innerHTML = `${ic('lock')}<span><b>Riyeser Link Chat is paused, so chat is read-only.</b> Its 30 free days have ended. You can still read every message; nothing is deleted. ${isOwner() ? `To send messages again, add Riyeser Link Chat to your plan (${usd(PRICE_LINK)} a month, ${PRICE.users_included} people included).` : `To send messages again, ask the owner${ownerP && ownerP.user_id !== S.user.id ? ` (${esc(ownerP.display_name)})` : ''} to add Riyeser Link Chat on the Riyeser home page: <b>Add to my plan</b>.`}</span>${isOwner() ? '<button class="btn sm p" id="addlink">Add Riyeser Link Chat</button>' : ''}`;
       const a = bar.querySelector('#addlink'); if (a) a.onclick = () => addToPlan({ add: ['calls'], buy: true });
       return;
     }
@@ -4297,9 +4297,9 @@
   // Calls go directly between the two devices (WebRTC). The online service only carries the ringing and set-up.
   // Calling a ring group (a branch's number or a group's own) rings only the people chosen for it (Management › Ring
   // groups): all at once, in order, or rotating; the first to answer takes the call. 30 seconds with no answer is a missed call.
-  // With Riyeser Link Chat off (its 90 days over, not paid), calls are paused like chat.
+  // With Riyeser Link Chat off (its 30 days over, not paid), calls are paused like chat.
   function upsell() {
-    modal(`<h3>📞 Riyeser Link Chat is paused</h3><p>Calls, desk phones and sending messages are paused because Riyeser Link Chat's 90 free days have ended. Nothing is deleted: everyone can still read every chat.</p>
+    modal(`<h3>📞 Riyeser Link Chat is paused</h3><p>Calls, desk phones and sending messages are paused because Riyeser Link Chat's 30 free days have ended. Nothing is deleted: everyone can still read every chat.</p>
       ${isOwner() ? `<p>To carry on, add <b>Riyeser Link Chat</b> to your plan: <b>Business Suite</b>: ${usd(PRICE_LINK)} a month per business for Riyeser Link Chat, Accounting Plus, Bookings, Payroll and POS (${PRICE.users_included} users included, then ${usd(PRICE_EXTRA_USER)} a month each), with ${STORAGE_GB.link} GB of ${STORE_WHAT} and no call charges.</p>` : '<p>Ask the owner to add Riyeser Link Chat on the Riyeser home page (<b>Add to my plan</b>).</p>'}
       <div class="mfoot"><button class="btn" id="cl">Not now</button>${isOwner() ? '<button class="btn p" id="upadd">Add Riyeser Link Chat</button>' : ''}</div>`, (d, close) => { d.querySelector('#cl').onclick = close; const a = d.querySelector('#upadd'); if (a) a.onclick = () => { close(); addToPlan({ add: ['calls'], buy: true }); }; });
   }

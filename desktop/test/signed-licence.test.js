@@ -180,7 +180,7 @@ test('the offline grace: a trial ends on its own date even inside the 30 days', 
   assert.strictEqual(callsLicence(a, Date.parse('2027-01-03T20:00:00Z')).active, false);   // trial_ends 3 Jan, licence good to 24 Dec
 }));
 
-// ---------- the local 90-day trial (a PC that has never been online) ----------
+// ---------- the local 30-day trial (a PC that has never been online) ----------
 test('local trial: the earlier of licence.json and the hidden markers counts; deleting licence.json doesn\'t restart it', () => {
   const a = tmp();
   licence.ensureTrial(a, NOW - 100 * DAY);
@@ -194,7 +194,7 @@ test('local trial: the earlier of licence.json and the hidden markers counts; de
 test('local trial: winding the clock back doesn\'t give days back', () => {
   const a = tmp();
   licence.ensureTrial(a, NOW);
-  licence.ensureTrial(a, NOW + 80 * DAY);
+  licence.ensureTrial(a, NOW + 20 * DAY);
   assert.strictEqual(licence.status(a, NOW + 10 * DAY).daysLeft, 10);
 });
 test('local trial: a licence key in the file no longer unlocks once licences are signed', () => withKey(PUB, () => {

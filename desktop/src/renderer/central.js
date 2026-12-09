@@ -851,7 +851,7 @@ async function reportIssue(opts = {}) {
 }
 window.RiyeserCentralReport = { reportIssue };
 
-// ---------- licence: one free 90-day trial, then one licence for every Riyeser program ----------
+// ---------- licence: one free 30-day trial, then one licence for every Riyeser program ----------
 let lic = null;
 if (bridge && bridge.on) bridge.on('licence-changed', () => loadLicence());
 // a program's "Linked to Riyeser" page asked for Your account (Link this PC / Change)

@@ -199,7 +199,7 @@ function frShowPicker() {
   FR.screen = 'picker';
   const on = new Set(FR.info.individualDefault);
   wiz(`${frSteps(2, 'individual')}<h1>Which programs would you like?</h1>
-    <p class="wsub">Tick what you need and Central installs it. Free programs stay free; the others are free for 90 days, no account needed. You can add more any time from <b>Add a program</b>.</p>
+    <p class="wsub">Tick what you need and Central installs it. Free programs stay free; the others are free for 30 days, no account needed. You can add more any time from <b>Add a program</b>.</p>
     <form id="frpick"><div class="frlist">${FR.info.individual.map((id) => frChooseRow(id, on.has(id))).join('')}</div>
     <div class="frbtns"><button type="button" class="wlink" data-fr="skip">Not now</button><span class="grow"></span><button class="btn" id="frpickgo">Install</button></div></form>`);
   const form = $('#frpick');

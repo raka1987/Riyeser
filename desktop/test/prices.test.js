@@ -58,7 +58,7 @@ test('S12: program cards say where each paid program really stands', () => {
   assert.deepStrictEqual([LUI.programStatus('payroll', plan).text, LUI.programStatus('payroll', plan).alert], ['Trial ended — contact Riyeser', true]);
   assert.strictEqual(LUI.programStatus('pos', plan).text, 'Free trial, 12 days left');
   assert.deepStrictEqual([LUI.programStatus('accounting', plan).text, LUI.programStatus('accounting', plan).alert], ['Not on your plan', true]);
-  // no plan: the local 90-day trial
+  // no plan: the local 30-day trial
   assert.strictEqual(LUI.programStatus('accounting', { mode: 'trial', daysLeft: 40 }).text, 'Free trial, 40 days left');
   const ended = LUI.programStatus('accounting', { mode: 'expired' });
   assert.ok(ended.alert); assert.match(ended.text, /sign in to unlock your plan/);

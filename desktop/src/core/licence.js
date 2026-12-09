@@ -9,7 +9,7 @@ const os = require('os');
 const signed = require('./signed-licence');
 const guard = require('./trial-guard');
 
-const TRIAL_DAYS = 90;
+const TRIAL_DAYS = 30;   // owner, 9 Dec 2026 (was 90)
 const OFFLINE_GRACE_DAYS = 30;
 const RECHECK_DAYS = 3; // check a licence with Lemon Squeezy this often when online
 const API = 'https://api.lemonsqueezy.com/v1/licenses';
@@ -155,14 +155,14 @@ function onlinePlan(appData, now = Date.now(), d = read(appData)) {
     const name = MODULE_NAMES[id];
     let text; let tone;
     if (m.active && m.status === 'trial' && mods[id].starts_on_first_use && !mods[id].trial_ends) {
-      text = 'free for 90 days from first use'; tone = 'trial';   // Riyeser Estimate before it's been used
+      text = 'free for 30 days from first use'; tone = 'trial';   // Riyeser Estimate before it's been used
     } else if (m.active && m.status === 'trial') {
       const n = m.days_left != null ? m.days_left : null;
       text = n != null ? `free trial, ${n} day${n === 1 ? '' : 's'} left` : 'free trial'; tone = n != null && n <= 14 ? 'warn' : 'trial';
     } else if (m.active) { text = m.paid_until ? `paid until ${fmtDate(m.paid_until)}` : 'active'; tone = 'ok'; }
     else if (m.status === 'cancelled') { text = 'cancelled — contact Riyeser'; tone = 'bad'; }
     else if (m.status === 'closed') { text = 'business closed — contact Riyeser support'; tone = 'bad'; }   // HQ closed or suspended it
-    else if (mods[id].status === 'available') { text = 'not started — start its 90-day free trial from your Riyeser account (riyeser.com/link)'; tone = 'bad'; }   // a plan not chosen at sign-up
+    else if (mods[id].status === 'available') { text = 'not started — start its 30-day free trial from your Riyeser account (riyeser.com/link)'; tone = 'bad'; }   // a plan not chosen at sign-up
     else { text = 'trial ended — contact Riyeser'; tone = 'bad'; }
     return { id, name, text, tone, line: `${name}: ${text}`, ...(tone === 'bad' ? { locked: lockedText(id), price: MODULE_PRICES[id] } : {}) };
   });

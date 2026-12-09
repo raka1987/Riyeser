@@ -9,7 +9,7 @@
   // Central's program ids -> the plan's module ids. Programs not listed here are free.
   // Riyeser Link Chat (team) and Riyeser Link Office are both the 'calls' module (Riyeser Link Chat, a paid program).
   const MODULE = { 'accounting-basics': 'basic', accounting: 'plus', bookings: 'bookings', team: 'calls', linkoffice: 'calls', payroll: 'payroll', pos: 'pos', services: 'as_built',
-    estimate: 'estimate' };   // Riyeser Estimate: 90 days free from first use, then its monthly price (core/prices.js)
+    estimate: 'estimate' };   // Riyeser Estimate: 30 days free from first use, then its monthly price (core/prices.js)
   const SIGN_IN_TITLE = 'Sign in to your Riyeser account to unlock your plan';
   const SIGN_IN_TEXT = 'Your plan comes with your Riyeser account: sign in once on this PC and every Riyeser program on it follows your plan. '
     + 'Paid on riyeser.com? Sign in with the same email.';
@@ -33,7 +33,7 @@
     }
     if (s.mode === 'licensed') return { module: mod, text: 'Licensed', alert: false, tone: 'ok' };
     if (s.mode === 'expired') return { module: mod, text: 'Free trial ended: sign in to unlock your plan', alert: true, tone: 'bad' };
-    return { module: mod, text: 'Free for 90 days', alert: false, tone: 'trial' };
+    return { module: mod, text: 'Free for 30 days', alert: false, tone: 'trial' };
   }
 
   /** What Riyeser Link Chat includes, with the price from the price list (Riyeser Link Office comes with it). */

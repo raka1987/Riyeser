@@ -64,7 +64,7 @@
     const t = String(st.text || '');
     let m = /^Free trial, (\d+) days? left/i.exec(t);
     if (m) return { text: `Trial · ${m[1]} day${m[1] === '1' ? '' : 's'}`, tone: Number(m[1]) <= 14 ? 'warn' : '' };
-    if (/^Free (trial|for 90 days)/i.test(t)) return { text: 'Free trial', tone: '' };
+    if (/^Free (trial|for 30 days)/i.test(t)) return { text: 'Free trial', tone: '' };
     if (st.alert && /not on your plan/i.test(t)) return { text: 'Not on your plan', tone: 'bad' };
     if (st.alert && /ended/i.test(t)) return { text: 'Trial ended', tone: 'bad' };
     if (st.alert) return { text: t.split(/[:—]/)[0].trim().slice(0, 28), tone: 'bad' };

@@ -30,7 +30,7 @@ const list = (ids) => { const n = ids.map(nameOf); return `${n.slice(0, -1).join
 function summary() {
   const [pro, biz] = PLANS;
   return 'All prices in US dollars, per business per month. Central is free forever. '
-    + `Every paid program is free for 90 days, no card, then it comes with its plan: ${pro.name} ${usd(pro.founding)} (${list(pro.programs)}) `
+    + `Every paid program is free for 30 days, no card, then it comes with its plan: ${pro.name} ${usd(pro.founding)} (${list(pro.programs)}) `
     + `or ${biz.name} ${usd(biz.founding)} (${list(biz.programs)}). `
     + `That's the founding price for the first ${FOUNDING.places} businesses, for their first ${FOUNDING.months} months; then ${usd(pro.price)} a month (Pro Tools) and ${usd(biz.price)} a month (Business Suite). `
     + `Each plan includes ${PRICE.users_included} users; each extra user is ${usd(PRICE.extra_user)} a month for that plan (POS: ${PRICE.tills_included} registers and unlimited cashiers, each extra register ${usd(PRICE.extra_till)}). Your accountant signs in free. `

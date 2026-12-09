@@ -73,7 +73,7 @@ const PROGRAMS = [
   // Riyeser Link Chat (formerly Riyeser Team) as its own desktop app (chat and calls, a paid program). When it's installed,
   // the Link button opens it. Its folder and program file kept the old names (riyeser-team, Riyeser Team.exe) so it
   // updates in place; the Start menu and desktop shortcuts are called Riyeser Link Chat now (Riyeser Team before 1.1).
-  { id: 'team', name: 'Link Chat', full: 'Riyeser Link Chat', icon: '💬', desc: 'Business chat for your team. Free for 90 days.',
+  { id: 'team', name: 'Link Chat', full: 'Riyeser Link Chat', icon: '💬', desc: 'Business chat for your team. Free for 30 days.',
     dirs: ['riyeser-team', 'Riyeser Team'], exes: ['Riyeser Team.exe'], links: ['Riyeser Link Chat', 'Riyeser Link', 'Riyeser Team'], quitArg: true },   // quitArg: --quit closes it (Fresh start)
   // Riyeser Link Office: the office phone system, with Riyeser Link Chat. Installs for the whole PC (Program Files).
   { id: 'linkoffice', name: 'Link Office', full: 'Riyeser Link Office', icon: '☎', desc: 'Your business\'s phone lines: the office phone system, with desk phones, extensions and ring groups. Comes with Riyeser Link Chat.',
@@ -81,18 +81,18 @@ const PROGRAMS = [
   { id: 'invoices', name: 'Invoices', full: 'Riyeser Invoices', icon: '🧾', desc: 'Quotes, invoices, customers and getting paid. Free forever.',
     dirs: ['Riyeser Invoices'], exes: ['Riyeser Invoices.exe'], links: ['Riyeser Invoices'], pages: ['invoice'] },
   // Bookings and scheduling (jobs, appointments, tables). Same company files as Accounting; installs next to it.
-  { id: 'bookings', name: 'Bookings', full: 'Riyeser Bookings', icon: '📅', desc: 'Jobs, appointments and table bookings on one calendar. Free for 90 days.',
+  { id: 'bookings', name: 'Bookings', full: 'Riyeser Bookings', icon: '📅', desc: 'Jobs, appointments and table bookings on one calendar. Free for 30 days.',
     dirs: ['Riyeser Bookings'], exes: ['Riyeser Bookings.exe'], links: ['Riyeser Bookings'] },
   // Riyeser Estimate: measure jobs (plan, photo, map) and quote them. Same company files as Accounting; installs next to it.
-  { id: 'estimate', name: 'Estimate', full: 'Riyeser Estimate', icon: '📐', desc: `Measure jobs on a plan, a photo or the map, and turn them into quotes. Free for 90 days, then ${prices.usd(prices.PRICE.estimate)} a month.`,
+  { id: 'estimate', name: 'Estimate', full: 'Riyeser Estimate', icon: '📐', desc: `Measure jobs on a plan, a photo or the map, and turn them into quotes. Free for 30 days, then ${prices.usd(prices.PRICE.estimate)} a month.`,
     dirs: ['Riyeser Estimate'], exes: ['Riyeser Estimate.exe'], links: ['Riyeser Estimate'], pages: ['estimate'] },
   // Two separate apps that share the same books. The old single "Riyeser Accounting" 1.x counts as Plus.
-  { id: 'accounting-basics', name: 'Accounting Basics', full: 'Riyeser Accounting Basics', icon: '📗', desc: 'Invoicing, quotes, customers and stock. Free for 90 days.',
+  { id: 'accounting-basics', name: 'Accounting Basics', full: 'Riyeser Accounting Basics', icon: '📗', desc: 'Invoicing, quotes, customers and stock. Free for 30 days.',
     dirs: ['Riyeser Accounting Basics'], exes: ['Riyeser Accounting Basics.exe'], links: ['Riyeser Accounting Basics'], pages: ['invoice'] },
-  { id: 'accounting', name: 'Accounting Plus', full: 'Riyeser Accounting Plus', icon: '📒', desc: 'Full books: banking, payroll, journals, jobs and budgets. Free for 90 days.',
+  { id: 'accounting', name: 'Accounting Plus', full: 'Riyeser Accounting Plus', icon: '📒', desc: 'Full books: banking, payroll, journals, jobs and budgets. Free for 30 days.',
     dirs: ['Riyeser Accounting Plus', 'Riyeser Accounting'], exes: ['Riyeser Accounting Plus.exe', 'Riyeser Accounting.exe'], links: ['Riyeser Accounting Plus', 'Riyeser Accounting'], pages: ['invoice'] },
   // The till on its own. It opens the same company files as Accounting and installs next to it.
-  { id: 'pos', name: 'POS', full: 'Riyeser POS', icon: '🧾', desc: 'The till for shops, cafes and restaurants. Free for 90 days.',
+  { id: 'pos', name: 'POS', full: 'Riyeser POS', icon: '🧾', desc: 'The till for shops, cafes and restaurants. Free for 30 days.',
     dirs: ['Riyeser POS'], exes: ['Riyeser POS.exe'], links: ['Riyeser POS'], pages: ['pos'] },
   { id: 'payroll', name: 'Payroll', full: 'Riyeser Payroll', icon: '🕒', desc: 'Time clock, timesheets, pay runs, payslips and leave.',
     dirs: ['riyeser-payroll', 'Riyeser Payroll', 'riyeser', 'Riyeser', 'riyser', 'Riyser'], exes: ['Riyeser Payroll.exe', 'Riyeser.exe', 'Riyser.exe'],

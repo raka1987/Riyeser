@@ -41,7 +41,7 @@
   const ROLE_NAMES = Object.fromEntries(ROLES);
   const roleName = (r) => ROLE_NAMES[r] || (r && String(r).startsWith('c_') ? 'Custom role' : r);
   // The paid programs A to Z (as everywhere else). 'calls' is Riyeser Link Chat (chat only for now; calls and Link Office are off, 3 Dec 2026).
-  // Riyeser Estimate ('estimate'): shares the Pro Tools plan's 90-day trial (businesses from before 3 Dec 2026 keep its first-use trial).
+  // Riyeser Estimate ('estimate'): shares the Pro Tools plan's 30-day trial (businesses from before 3 Dec 2026 keep its first-use trial).
   const MODULES = [['basic', 'Accounting Basics'], ['plus', 'Accounting Plus'], ['bookings', 'Bookings'], ['calls', 'Riyeser Link Chat'], ['payroll', 'Payroll'], ['pos', 'POS'], ['as_built', 'As Built'], ['estimate', 'Riyeser Estimate']];
   const modName = (m) => (MODULES.find((x) => x[0] === m) || [m, m])[1];
   // Prices: US dollars a month per business (the same as riyeser_price() in team-chat.sql and website/prices.mjs).
@@ -441,7 +441,7 @@
     for (let i = 1; i <= 118; i++) {
       const age = ({ 3: 88, 4: 87, 5: 84, 6: 83 })[i] || ((i * 7) % 80) + 1;
       cos.push({ id: 'g' + i, name: `Demo ${KINDS[i % KINDS.length]} ${i}`, company_code: `RIY-D${String(i).padStart(3, '0')}-${'ABCDEFGHJK'[i % 10]}${i % 9}`, country: PLACES[i % PLACES.length],
-        created_at: t(age), people: 1 + (i % 6), branches: 1, pcs: i % 4, last_seen: i % 4 ? t(i % 50) : null, calls_paid_until: null, trial_days_left: 90 - age,
+        created_at: t(age), people: 1 + (i % 6), branches: 1, pcs: i % 4, last_seen: i % 4 ? t(i % 50) : null, calls_paid_until: null, trial_days_left: 30 - age,
         owner_name: `Owner ${i}`, owner_email: `owner${i}@demo.test`, status: 'active', kind: i % 5 ? 'business' : 'personal', last_active_at: t((i * 3) % 75) });
     }
     // Riyeser's own accounts in the demo: business figures leave them out unless asked (HQ V2)
@@ -558,7 +558,7 @@
     function demoLicence(ws) { const c = cos.find((x) => x.id === ws); const joined = c.created_at.slice(0, 10);
       const modules = {}; MODULES.forEach(([m]) => { const r = (mods[ws] || {})[m];
         if (c.status !== 'active') { modules[m] = { status: 'closed', active: false, trial_ends: null, paid_until: null, days_left: null }; return; }
-        if (!r || r.status === 'trial') { const te = r && r.trial_ends ? r.trial_ends : new Date(new Date(joined).getTime() + 90 * 864e5).toISOString().slice(0, 10); const left = dd(te);
+        if (!r || r.status === 'trial') { const te = r && r.trial_ends ? r.trial_ends : new Date(new Date(joined).getTime() + 30 * 864e5).toISOString().slice(0, 10); const left = dd(te);
           modules[m] = { status: left >= 0 ? 'trial' : 'ended', active: left >= 0, trial_ends: te, paid_until: null, days_left: left >= 0 ? left : null }; }
         else if (r.status === 'active') { const left = dd(r.paid_until); modules[m] = { status: left >= 0 ? 'active' : 'ended', active: left >= 0, trial_ends: null, paid_until: r.paid_until, days_left: left >= 0 ? left : null }; }
         else { const left = r.paid_until ? dd(r.paid_until) : -1; modules[m] = { status: 'cancelled', active: left >= 0, trial_ends: null, paid_until: r.paid_until, days_left: left >= 0 ? left : null }; } });
@@ -605,7 +605,7 @@
     // and Riyeser online's anonymous record for that PC code (pc_trials). Made-up PC code.
     const PC1 = '5f3c9a7e21b04d6f8a1e3c5b7d9f0a2c4e6b8d0f1a3c5e7b9d1f3a5c7e9b0d2f';
     const tStart = new Date(new Date(t(40)).setUTCHours(0, 0, 0, 0)).toISOString();
-    const tEnd = new Date(Date.parse(tStart) + 90 * 864e5).toISOString();
+    const tEnd = new Date(Date.parse(tStart) + 30 * 864e5).toISOString();
     diags['DG-4821'].trial = { pc_id: PC1, latest_seen: h(26), clock_back: false, installs: 3, programs: [
       { program: 'suite', start: tStart, ends: tEnd, days_left: Math.max(0, Math.ceil((Date.parse(tEnd) - Date.parse(h(26))) / 864e5)), extra_days: 0,
         sources: { licence_json: tStart, marker: tStart, registry: tStart, company_file: tStart, online: tStart } }] };
@@ -1066,9 +1066,9 @@
         if (!r) { r = { pc_id: d.trial.pc_id, program, trial_start: ((d.trial.programs || []).find((p) => p.program === program) || {}).start || now(), first_seen: now(), last_seen: now(), extra_days: 0 }; pcTrials.push(r); }
         r.extra_days = Math.min(365, r.extra_days + days);
         log('trial.extended', { ticket: x.ref, workspace_id: x.workspace_id, diagnostic: d.ref, program, days, extra_days: r.extra_days, reason: String(reason).trim(), pc: d.trial.pc_id.slice(0, 8) });
-        return { program, trial_start: r.trial_start, extra_days: r.extra_days, trial_ends: new Date(Date.parse(r.trial_start) + (90 + r.extra_days) * 864e5).toISOString() }; },
+        return { program, trial_start: r.trial_start, extra_days: r.extra_days, trial_ends: new Date(Date.parse(r.trial_start) + (30 + r.extra_days) * 864e5).toISOString() }; },
       async trialPcs() { need('licences.view'); const by = {}; pcTrials.forEach((p) => { const b = by[p.program] || (by[p.program] = { program: p.program, pcs: 0, on_trial: 0, seen_30d: 0 }); b.pcs += 1;
-          if (Date.parse(p.trial_start) + (90 + p.extra_days) * 864e5 > Date.now()) b.on_trial += 1; if (Date.parse(p.last_seen) > Date.now() - 30 * 864e5) b.seen_30d += 1; });
+          if (Date.parse(p.trial_start) + (30 + p.extra_days) * 864e5 > Date.now()) b.on_trial += 1; if (Date.parse(p.last_seen) > Date.now() - 30 * 864e5) b.seen_30d += 1; });
         return Object.values(by).sort((a, b) => a.program.localeCompare(b.program)); },
       async noteEdit(id, body) { need('customers.notes'); if (!String(body || '').trim()) throw new Error('Write the note first.'); const [ws, n] = Object.entries(notes).map(([w, l]) => [w, l.find((x) => x.id === id)]).find(([, x]) => x) || [];
         if (!n) throw new Error('That note doesn\'t exist.'); n.body = body.trim(); log('note.edited', { workspace_id: ws, note: id }); },
@@ -1296,7 +1296,7 @@
           return tr.length ? { id: c.id, name: c.name, company_code: c.company_code, owner_name: c.owner_name, modules: tr.map(([m]) => m), trial_ends: tr.map(([, v]) => v.trial_ends).sort()[0], days_left: Math.min(...tr.map(([, v]) => v.days_left)) } : null; })
           .filter(Boolean).sort((a, b) => a.days_left - b.days_left || a.name.localeCompare(b.name));
         const conv = (n) => (m) => { const paid = paidRows.filter((r) => r.m === m && hours(r.since) / 24 <= n).length;
-          const ended = cos.filter((c) => { const v = L[c.id].modules[m]; const te = iso(new Date(new Date(c.created_at).getTime() + 90 * 864e5)); return v.status === 'ended' && !(mods[c.id] || {})[m] && hours(te) / 24 <= n && hours(te) > 0; }).length;
+          const ended = cos.filter((c) => { const v = L[c.id].modules[m]; const te = iso(new Date(new Date(c.created_at).getTime() + 30 * 864e5)); return v.status === 'ended' && !(mods[c.id] || {})[m] && hours(te) / 24 <= n && hours(te) > 0; }).length;
           return [paid, paid + ended]; };
         const fs = (list) => { const s2 = list.map((x) => hours(x.created_at, x.first_reply_at)).sort((a, b) => a - b); return s2.length ? Math.round(s2[Math.floor((s2.length - 1) / 2)] * 10) / 10 : null; };
         const od = settings['support.overdue_hours']; const open = tickets.filter((x) => x.status !== 'done'); const cnt = (list, k) => list.reduce((a, x) => { a[x[k]] = (a[x[k]] || 0) + 1; return a; }, {});
@@ -3058,7 +3058,7 @@
   function trialHistory(x, B) {
     const rep = x.report || {}; const progs = rep.programs || [];
     const onl = (prog) => (x.online || []).find((o) => o.program === prog) || null;
-    const rows = progs.map((p) => { const o = onl(p.program); const ends = o && o.extra_days ? new Date(Date.parse(p.start) + (90 + o.extra_days) * 864e5).toISOString() : p.ends;
+    const rows = progs.map((p) => { const o = onl(p.program); const ends = o && o.extra_days ? new Date(Date.parse(p.start) + (30 + o.extra_days) * 864e5).toISOString() : p.ends;
       const left = Math.max(0, Math.ceil((Date.parse(ends) - Date.now()) / 864e5));
       return `<div class="trow" data-trial="${esc(p.program)}"><h4>${esc(TRIAL_PROGS[p.program] || p.program)}</h4>
         <p class="tverdict ${/^Consistent/.test(trialVerdict(p, rep, o)) ? 'ok' : 'warn'}">${esc(trialVerdict(p, rep, o))}</p>

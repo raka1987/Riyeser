@@ -17,7 +17,7 @@ const crypto = require('crypto');
 const DAY = 86400000;
 const CLOCK_SLACK_MS = 48 * 3600 * 1000;   // the PC clock may be this far behind the latest time seen
 const UNSIGNED_GRACE_DAYS = 14;            // an older Central's unsigned licence still counts this long (only after a signed one)
-const TRIAL_DAYS = 90;
+const TRIAL_DAYS = 30;   // owner, 9 Dec 2026 (was 90)
 const OFFLINE_GRACE_DAYS = 30;
 const MARKER = '.riyeser-licence.json';    // kept in each program's own data folder, and in %APPDATA%\Riyeser
 const SPKI_ED25519 = Buffer.from('302a300506032b6570032100', 'hex');
@@ -219,7 +219,7 @@ function check({ appData, ownDir = null, now = Date.now(), publicKey, write = tr
 }
 
 /**
- * The local 90-day trial (a PC that has never had a trusted plan from Riyeser online). The first-run date is the
+ * The local 30-day trial (a PC that has never had a trusted plan from Riyeser online). The first-run date is the
  * earlier of licence.json's trialStart and this program's own marker, so deleting one doesn't restart it, and the
  * clock can't be wound back to get days back. A PC that has never been online can't be fully protected.
  * extra (trial-guard.js): { starts: [ms] from the registry, company files and Riyeser online's PC record (the earliest

@@ -1,6 +1,6 @@
 // Is Riyeser Link Office switched on? It comes with Riyeser Link: the 'calls' module of the company's Riyeser plan.
 // The plan is saved in %APPDATA%\Riyeser\licence.json under "online" by Riyeser Central (and by this app when it's
-// signed in). It works while 'calls' is on its free trial (the same 90 days as every paid program) or paid, and keeps
+// signed in). It works while 'calls' is on its free trial (the same 30 days as every paid program) or paid, and keeps
 // working for 30 days without the internet. Nothing here deletes anything.
 const path = require('path');
 const licence = require('../core/licence');

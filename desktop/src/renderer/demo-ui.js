@@ -7,7 +7,7 @@
     startTitle: 'Welcome to Riyeser',
     startSub: 'Start in a minute. You only need an account for things that work online, and Riyeser asks only then.',
     tryTitle: 'Just try it — no account needed',
-    trySub: 'Start using the programs on this PC straight away. Free programs stay free; the others are free for 90 days.',
+    trySub: 'Start using the programs on this PC straight away. Free programs stay free; the others are free for 30 days.',
     demoTitle: 'Look around with a sample business',
     demoSub: `Try with sample data: every program filled in for a made-up business, ${BUSINESS}. Your own records stay separate, and you can leave demo mode any time.`,
     signinTitle: 'I already use Riyeser — sign in',

@@ -955,7 +955,7 @@
       ${state.billWait ? `<div class="cc-panel cc-wait" role="status">${ic('clock')}<div><b>Waiting for PayPal to confirm ${esc(state.billWait.ref || '')}</b><span>Approve the payment in the browser window that opened, then come back here. This checks by itself every few seconds.</span></div>${btn('Check now', 'data-cc-act="bill-check"', 's')}</div>` : ''}
       <div class="cc-g2">
         <section class="cc-panel" id="cc-plan"><h2 class="cc-pt"><span>Your plan</span>${st ? `<span class="cc-ptr">${pill(st[0], st[1])}</span>` : ''}</h2>
-          ${sub ? `<div class="cc-price"><b>${money(sub.amount)}</b><span>a ${sub.billing === 'yearly' ? 'year' : 'month'}</span>${sub.next_charge_at ? `<small>Next payment <b>${esc(day(sub.next_charge_at))}</b> · PayPal</small>` : ''}</div><p class="cc-p cc-meta">${esc(orderWhat(sub))} · ${esc(sub.ref || '')}</p>` : Object.values(b.modules || {}).some((v) => v && v.status === 'active') ? '<p class="cc-p">Programs marked Paid are paid for. The others are free for 90 days from first use.</p>' : '<p class="cc-p">You aren’t paying for anything yet. Paid programs are free for 90 days from first use.</p>'}
+          ${sub ? `<div class="cc-price"><b>${money(sub.amount)}</b><span>a ${sub.billing === 'yearly' ? 'year' : 'month'}</span>${sub.next_charge_at ? `<small>Next payment <b>${esc(day(sub.next_charge_at))}</b> · PayPal</small>` : ''}</div><p class="cc-p cc-meta">${esc(orderWhat(sub))} · ${esc(sub.ref || '')}</p>` : Object.values(b.modules || {}).some((v) => v && v.status === 'active') ? '<p class="cc-p">Programs marked Paid are paid for. The others are free for 30 days from first use.</p>' : '<p class="cc-p">You aren’t paying for anything yet. Paid programs are free for 30 days from first use.</p>'}
           ${plan ? (plan.rows || []).map((r) => `<div class="cc-li"><div class="cc-t"><b>${esc(r.name)}</b>${r.seats ? `<small>${esc(r.seats)}</small>` : ''}</div>${pill(r.text, r.tone === 'ok' ? 'ok' : r.tone === 'bad' ? 'bad' : r.tone === 'warn' ? 'warn' : '')}</div>`).join('') : ''}
           <div class="cc-frow">${form ? '' : btn(`${ic('plus')} Add people`, 'data-cc-act="bill-add" data-mode="people"') + btn(`${ic('plus')} Add programs`, 'data-cc-act="bill-add" data-mode="programs"', 's')}${sub && b.manageUrl ? btn(`Manage in PayPal ${ic('ext')}`, 'data-cc-act="bill-manage"', 's') : ''}<span class="cc-grow"></span>${sub && ['active', 'payment_failed', 'suspended'].includes(sub.status) ? btn('Cancel plan', 'data-cc-act="bill-cancel"', 'danger') : ''}</div>
         </section>
@@ -967,7 +967,7 @@
   }
   function billForm(model, ctx, form) {
     const b = model.billing || {}; const q = form.quote; const mods = form.mods || []; const L = (b.modules || {});
-    const state = (m) => { const v = L[m] || {}; return v.status === 'active' ? `Paid to ${day(v.paid_until)}` : v.status === 'trial' ? (v.days_left != null ? `Free trial · ${plural(v.days_left, 'day')} left` : 'Free for 90 days from first use') : v.status === 'cancelled' && v.active ? `Works to ${day(v.paid_until)}` : 'Not active'; };
+    const state = (m) => { const v = L[m] || {}; return v.status === 'active' ? `Paid to ${day(v.paid_until)}` : v.status === 'trial' ? (v.days_left != null ? `Free trial · ${plural(v.days_left, 'day')} left` : 'Free for 30 days from first use') : v.status === 'cancelled' && v.active ? `Works to ${day(v.paid_until)}` : 'Not active'; };
     const price = ctx.prices || {}; const unit = { calls: 'People', payroll: 'Office users', bookings: 'Staff calendars', pos: 'Tills' };
     const onTrial = q && q.charge_from && q.charged_today === false;
     const people = form.mode === 'people';
@@ -2224,7 +2224,7 @@
     if (!lic || !lic.modules) return null;
     const seats = lic.seats || {}; const users = seats.users || {};
     const rows = MODS.filter(([k]) => lic.modules[k] && (k !== 'estimate' || lic.modules[k].status)).map(([k, name]) => { const v = lic.modules[k] || {};
-      const text = v.status === 'active' ? `Paid${v.paid_until ? ` until ${day(v.paid_until)}` : ''}` : v.status === 'trial' && v.starts_on_first_use && !v.trial_ends ? 'Free for 90 days from first use'
+      const text = v.status === 'active' ? `Paid${v.paid_until ? ` until ${day(v.paid_until)}` : ''}` : v.status === 'trial' && v.starts_on_first_use && !v.trial_ends ? 'Free for 30 days from first use'
         : v.status === 'trial' ? `Free trial · ${plural(v.days_left || 0, 'day')} left` : v.status === 'cancelled' ? (v.active ? `Cancelled · works until ${day(v.paid_until)}` : 'Cancelled') : 'Trial ended';
       return { id: k, name, text, active: !!v.active, used: v.status !== 'trial' || !v.starts_on_first_use, tone: v.status === 'active' ? 'ok' : v.active ? ((v.days_left || 99) <= 14 ? 'warn' : '') : 'bad',
         seats: k === 'pos' ? plural(Math.max(2, seats.tills || 2), 'register') : `${users[k] || users[['basic', 'estimate', 'as_built'].includes(k) ? 'pro' : 'business'] || seats.included || 5} ${k === 'calls' ? 'people' : 'users'}` }; });
