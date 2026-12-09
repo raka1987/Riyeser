@@ -1,9 +1,9 @@
 // Riyeser Invoices online (riyeser.com/invoices, built from riyeser-invoices/ on invoices-home-dashboard) against a
-// pretend Riyeser online (Supabase sign-in and the inv_* functions). Signing in and out the way people do it:
+// pretend Riyeser online (Supabase log-in and the inv_* functions). Logging in and out the way people do it:
 //  1. Enter (or Go on a phone's keyboard) in the password box signs in: a wrong password says so, the right one asks
 //     which business.
-//  2. Inside the app, Sign out is in the menu (and in More on a phone). It goes back to the sign-in screen, forgets the
-//     sign-in in this browser, and a reload stays signed out.
+//  2. Inside the app, Log out is in the menu (and in More on a phone). It goes back to the log-in screen, forgets the
+//     log-in in this browser, and a reload stays logged out.
 //  3. A change that hasn't reached Riyeser online yet (no internet) isn't thrown away without asking.
 // Run: node website/build-combined.mjs, then `node website/team/test/invoices-online-signin-test.js` (it serves
 // website/public itself on 18733). Exits 1 on failure.
@@ -62,7 +62,7 @@ async function openBusiness(pg) {
   await pg.click('button:has-text("Harbour Plumbing")');
   await pg.waitForSelector('.layout, .phone', { timeout: 15000 });   // the app itself (the PC's menu or the phone's tabs)
 }
-const signedOut = (pg) => pg.waitForSelector('text=Sign in with your Riyeser account', { timeout: 8000 }).then(() => true, () => false);
+const signedOut = (pg) => pg.waitForSelector('text=Log in with your Riyeser account', { timeout: 8000 }).then(() => true, () => false);
 
 (async () => {
   await new Promise((ok) => site.listen(18733, '127.0.0.1', ok));
@@ -79,13 +79,13 @@ const signedOut = (pg) => pg.waitForSelector('text=Sign in with your Riyeser acc
     await signIn(pg, 'right-password');
     check(await pg.waitForSelector('text=Which business?', { timeout: 5000 }).then(() => true, () => false), 'the right password + Enter: "Which business?"');
     await openBusiness(pg);
-    const out = pg.locator('aside button:has-text("Sign out")');
-    check(await out.count() === 1 && await out.isVisible(), 'inside the app, Sign out is in the menu');
+    const out = pg.locator('aside button:has-text("Log out")');
+    check(await out.count() === 1 && await out.isVisible(), 'inside the app, Log out is in the menu');
     await out.click();
-    check(await signedOut(pg), 'Sign out goes back to the sign-in screen');
-    const kept = await pg.evaluate(() => localStorage.getItem('riyeser-invoices.signin'));
-    check(!kept || !JSON.parse(kept).refresh, 'and this browser no longer keeps the sign-in');
-    await pg.reload(); check(await signedOut(pg), 'a reload stays signed out');
+    check(await signedOut(pg), 'Log out goes back to the log-in screen');
+    const kept = await pg.evaluate(() => localStorage.getItem('riyeser.team.session') || sessionStorage.getItem('riyeser.team.session'));
+    check(!kept, 'and this browser no longer keeps the log-in');
+    await pg.reload(); check(await signedOut(pg), 'a reload stays logged out');
 
     // ---- 3: a change that hasn't been sent isn't lost without asking
     await signIn(pg, 'right-password'); await openBusiness(pg);
@@ -93,24 +93,44 @@ const signedOut = (pg) => pg.waitForSelector('text=Sign in with your Riyeser acc
     await pg.evaluate(() => globalThis.riyeserBackend.request('customers', { method: 'POST', body: { name: 'Unsent Client' } }));
     let asked = '';
     pg.once('dialog', (d) => { asked = d.message(); d.dismiss(); });
-    await pg.click('aside button:has-text("Sign out")'); await pg.waitForTimeout(1500);
-    check(/1 change hasn.t reached Riyeser online/.test(asked) && !(await signedOut(pg)), `no internet: it asks first, and Cancel stays signed in ("${asked.slice(0, 60)}")`);
+    await pg.click('aside button:has-text("Log out")'); await pg.waitForTimeout(1500);
+    check(/1 change hasn.t reached Riyeser online/.test(asked) && !(await signedOut(pg)), `no internet: it asks first, and Cancel stays logged in ("${asked.slice(0, 60)}")`);
     st.down = false;
-    await pg.click('aside button:has-text("Sign out")');
+    await pg.click('aside button:has-text("Log out")');
     check(await signedOut(pg), 'back online: the change is sent, then it signs out without asking');
     check(!errors.length, `no page errors ${errors.join(' | ')}`);
     await ctx.close();
 
-    // ---- phone width: Sign out under More
+    // ---- one log-in (owner, 9 Dec 2026): logged in on riyeser.com/account, My Apps → Open Invoices goes straight in
+    ctx = await browser.newContext({ viewport: { width: 1300, height: 850 }, serviceWorkers: 'block' });
+    await ctx.route('https://goaugynxeatzqzifpoes.supabase.co/**', online);
+    pg = await ctx.newPage(); const before = st.signins;
+    await pg.goto(SITE + '/404.html');   // the account page keeps its session here (supabase-js), for this tab
+    await pg.evaluate(() => sessionStorage.setItem('riyeser.team.session', JSON.stringify({ access_token: 'tok', refresh_token: 'ref', token_type: 'bearer',
+      expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: '11111111-1111-1111-1111-111111111111', email: 'owner@harbour.test' } })));
+    await pg.goto(SITE + '/invoices/?ws=' + WS);
+    check(await pg.waitForSelector('.layout, .phone', { timeout: 15000 }).then(() => true, () => false) && st.signins === before,
+      'logged in on the account page: Open Invoices goes straight into the business, no second log-in');
+    check(!(await pg.url()).includes('ws='), 'the business in the address is used once, then tidied away');
+    await pg.click('aside button:has-text("Log out")'); await signedOut(pg);
+    check(!(await pg.evaluate(() => sessionStorage.getItem('riyeser.team.session'))), 'logging out of Invoices logs the account page out too');
+    await ctx.close();
+    ctx = await browser.newContext({ viewport: { width: 1300, height: 850 }, serviceWorkers: 'block' });
+    await ctx.route('https://goaugynxeatzqzifpoes.supabase.co/**', online);
+    pg = await ctx.newPage(); await pg.goto(SITE + '/invoices/');
+    check(await signedOut(pg), 'a new browser (closed and opened again): asks to log in');
+    await ctx.close();
+
+    // ---- phone width: Log out under More
     ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
     await ctx.route('https://goaugynxeatzqzifpoes.supabase.co/**', online);
     pg = await ctx.newPage();
     await pg.goto(SITE + '/invoices/'); await pg.waitForSelector('input[type=password]');
     await signIn(pg, 'right-password'); await openBusiness(pg);
     await pg.click('.ph-tabs button:has-text("More")');
-    const pout = pg.locator('.sheet-item:has-text("Sign out")');
-    check(await pout.count() === 1 && await pout.isVisible(), 'phone: Sign out is under More');
-    await pout.click(); check(await signedOut(pg), 'phone: Sign out goes back to the sign-in screen');
+    const pout = pg.locator('.sheet-item:has-text("Log out")');
+    check(await pout.count() === 1 && await pout.isVisible(), 'phone: Log out is under More');
+    await pout.click(); check(await signedOut(pg), 'phone: Log out goes back to the log-in screen');
     await ctx.close();
   } catch (e) { console.log('FAIL', e.message); failed++; }
   await browser.close(); site.close();

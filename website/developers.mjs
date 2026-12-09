@@ -78,7 +78,7 @@ if (!res.ok) throw new Error(\`\${data.error.code}: \${data.error.message}\`);`;
   const overview = wrap('index', `
 <h1>Connect your website to Riyeser</h1>
 <div class="downer"><h2>For business owners</h2><p>Your website or online shop can send bookings, orders and enquiries straight into Riyeser, and show your prices, stock and free booking times. You don't need to understand this page: <b>send it to your web developer</b>.</p>
-<ol><li>In <a href="/link/">Riyeser Link Chat</a>, open <b>Management → Connections</b> (owners and admins, with two-step sign-in).</li><li>For a booking form on your website, open <b>Add to your website</b> and copy the code. No developer needed.</li><li>For anything else, click <b>+ New key</b>, choose what it's for, and give the key to your developer (safely: not by email).</li></ol>
+<ol><li>In <a href="/account/">Riyeser Link Chat</a>, open <b>Management → Connections</b> (owners and admins, with two-step sign-in).</li><li>For a booking form on your website, open <b>Add to your website</b> and copy the code. No developer needed.</li><li>For anything else, click <b>+ New key</b>, choose what it's for, and give the key to your developer (safely: not by email).</li></ol>
 <p class="dnote">What your website sends waits in your <b>post box</b> until a PC running Riyeser collects it and files it in Bookings, POS or Accounting. Keep at least one PC with Riyeser on during opening hours.</p></div>
 <h2 id="how">How it works</h2>
 <p>A website <b>sends</b> things (a booking, an order, an enquiry, a customer, a quote acceptance, an invoice payment). Each goes into the business's post box with status <code>waiting</code>. A PC running Riyeser <b>collects</b> it, files it, and marks it <code>done</code> (with a reference and a message for the customer) or <code>rejected</code>. Your website can check with <a href="api.html#events">GET /v1/events/{id}</a>, or get a <a href="webhooks.html">webhook</a>.</p>
@@ -95,7 +95,7 @@ ${code('JavaScript (Node 18+)', js('GET', '/v1/ping'))}
 ${code('Answer', JSON.stringify(ENDPOINTS[0].resp, null, 2))}
 <h2 id="test">Test mode</h2><p>Use a test key (<code>rk_test_…</code> or <code>rk_pub_test_…</code>) while you build. Everything works the same and every answer says <code>"test": true</code>. What you send shows in Riyeser as a test, so the business can see your flow working without a fake booking in its calendar. Test widget keys may also list <code>http://localhost:3000</code>-style addresses. Switch to a live key when you go live.</p>
 <h2 id="next">Next</h2><ul class="dlist"><li><a href="api.html">API reference</a>: every endpoint with curl and JavaScript, errors, idempotency and limits.</li><li><a href="webhooks.html">Webhooks</a>: events, retries, and checking the signature (Node and PHP).</li><li><a href="widget.html">Booking widget</a>: one line of HTML for a booking form, an enquiry form or an order button.</li></ul>
-<p class="muted">Questions? <a href="/link/?contact">Contact Riyeser support</a> or email <a href="mailto:${EMAIL}">${EMAIL}</a>. Machine-readable contract: OpenAPI 3.1 (ask support for the file).</p>`);
+<p class="muted">Questions? <a href="/account/?contact">Contact Riyeser support</a> or email <a href="mailto:${EMAIL}">${EMAIL}</a>. Machine-readable contract: OpenAPI 3.1 (ask support for the file).</p>`);
 
   const endpoint = (e) => {
     const path = e.ex || e.path;

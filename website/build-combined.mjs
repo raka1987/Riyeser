@@ -1,6 +1,6 @@
 // Builds ONE site for riyeser.com:
 //   /        the Riyeser software website (website/build.mjs) - what people see when they open riyeser.com
-//   /link/   the Riyeser account: sign-in and the customer portal (website/team)
+//   /account/   the Riyeser account: log in and the customer portal (website/team); /link/ and /team/ forward to it
 //   /hq/     Riyeser HQ, the staff back office;  /invoices/  Riyeser Invoices online
 //   /team/   the same app again at its old address, so older desktop apps, invite links and sign-up emails keep working
 //   node website/build-combined.mjs        -> website/public
@@ -29,21 +29,20 @@ const websiteFiles = [];
 cpSync(join(ROOT, 'hq'), join(OUT, 'hq'), { recursive: true, filter: (src) => !basename(src).startsWith('test-') });
 // Riyeser Invoices online (web and phone app) at /invoices/: built in riyeser-invoices/ (npm run build -- --cloud).
 cpSync(join(ROOT, 'invoices'), join(OUT, 'invoices'), { recursive: true, filter: (src) => !src.endsWith('README.md') });
-// 3. Riyeser Link (the chat, formerly Riyeser Team) at /link/, and the very same files at its old address /team/:
-// the Riyeser Team desktop app 1.0 and Centrals before 1.8 open /team/ and only allow /team/ in their windows, invite
-// links and Supabase sign-up emails point there, and older Centrals read /team/config.js. So /team/ is a full copy,
-// not a redirect; it only says (for search engines) that /link/ is the main address.
-// Its database setup (team-chat.sql) stays in the repository only.
-for (const dir of ['link', 'team']) {
+// 3. The Riyeser account (log in and the customer portal) at /account/ (owner, 9 Dec 2026: "change to /account"). Full
+// copies stay at its old addresses /link/ and /team/ (invite links, emails and bookmarks point there; Riyeser online's
+// email links come back to /link/), and each forwards straight to /account/ with its query and #part, so the log-in
+// tokens in an email link arrive. Its database setup (team-chat.sql) stays in the repository only.
+for (const dir of ['account', 'link', 'team']) {
   cpSync(join(ROOT, 'team'), join(OUT, dir), { recursive: true, filter: (src) => !src.endsWith('.sql') && !/[\/]team[\/]test([\/]|$)/.test(src) });
 }
-{
-  const f = join(OUT, 'team', 'index.html');
-  writeFileSync(f, readFileSync(f, 'utf8').replace('</title>', `</title>\n<link rel="canonical" href="${SITE}/link/">`));
-}
-// The Link app is a sign-in and an app, not a page for search results: keep both copies out of search engines
-// (the program page riyeser.com/programs/link.html is the one to find).
 for (const dir of ['link', 'team']) {
+  const f = join(OUT, dir, 'index.html');
+  writeFileSync(f, readFileSync(f, 'utf8').replace(/<head>/i, `<head>\n<script>location.replace('/account/'+location.search+location.hash)</script>`)
+    .replace('</title>', `</title>\n<link rel="canonical" href="${SITE}/account/">`));
+}
+// A log-in and an app, not a page for search results: keep every copy out of search engines.
+for (const dir of ['account', 'link', 'team']) {
   const f = join(OUT, dir, 'index.html');
   const html = readFileSync(f, 'utf8');
   if (!/name="robots"/.test(html)) writeFileSync(f, html.replace('</title>', '</title>\n<meta name="robots" content="noindex">'));
@@ -52,7 +51,7 @@ for (const dir of ['link', 'team']) {
 {
   const { createHash } = await import('node:crypto');
   const stamp = (file) => createHash('sha256').update(readFileSync(file)).digest('hex').slice(0, 8);
-  for (const page of ['link/index.html', 'team/index.html', 'hq/index.html']) {
+  for (const page of ['account/index.html', 'link/index.html', 'team/index.html', 'hq/index.html']) {
     const f = join(OUT, page); const dir = dirname(f);
     writeFileSync(f, readFileSync(f, 'utf8').replace(/(src|href)="([^":?#]+\.(?:js|css))"/g, (m, attr, url) => `${attr}="${url}?v=${stamp(url.startsWith('/') ? join(OUT, url) : join(dir, url))}"`));
   }

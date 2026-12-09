@@ -1,9 +1,9 @@
 // Passwords, email links and two-step set-up against a pretend Supabase that keeps the account's password (F17, F1, F2, S6):
 //   F17 the "Reset your password" link asks for a new password (twice); afterwards the old one fails and the new one works,
-//       and other devices are signed out; a signed-in person can change their password (current one checked, code when 2FA is on)
+//       and other devices are logged out; a signed-in person can change their password (current one checked, code when 2FA is on)
 //   F1  a "Confirm your email" link (#access_token=…&type=signup) shows "Email confirmed", then carries on; an expired link says so
 //   F2  "email rate limit exceeded" from Supabase shows a plain message with info@riyeser.com instead
-//   S6  "Turn on two-step sign-in" works with one click right after the page loads, again after Later, and a page that signed in
+//   S6  "Turn on two-step log-in" works with one click right after the page loads, again after Later, and a page that logged in
 //       before it was turned on elsewhere catches up with one code.
 // Run: build the site, serve website/public on 8090 (or LINK_BASE), then `node website/team/test/password-test.js`. Exits 1 on failure.
 const { chromium } = require('playwright');
@@ -52,7 +52,7 @@ function fakeServer(acct) {
 async function page(b, acct, errs, tag) {
   const pg = await b.newPage({ viewport: { width: 1200, height: 850 } });
   pg.on('pageerror', (e) => errs.push(tag + ': ' + e.message));
-  await pg.route('**/link/config.js*', (r) => r.fulfill({ contentType: 'text/javascript', body: 'window.RIYESER_TEAM={supabaseUrl:"https://fake.supabase.test",supabaseKey:"sb_publishable_test"};' }));
+  await pg.route('**/{link,account}/config.js*', (r) => r.fulfill({ contentType: 'text/javascript', body: 'window.RIYESER_TEAM={supabaseUrl:"https://fake.supabase.test",supabaseKey:"sb_publishable_test"};' }));
   await pg.route('https://fake.supabase.test/**', fakeServer(acct));
   await pg.route('**/functions/v1/paypal/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"ready":false}' }));
   return pg;
@@ -87,7 +87,7 @@ async function signIn(pg, email, pw) {
   { const acct = newAcct(); fakeServer(acct); const pg = await page(b, acct, errs, 'F17');
     await pg.goto(BASE + '/link/' + linkHash(acct, 'recovery'));
     await pg.waitForSelector('#npf', { timeout: 10000 }); check(/Choose a new password/.test(await pg.textContent('#npf h1')), 'F17 reset link shows "Choose a new password"');
-    check(!(await pg.evaluate(() => location.hash.includes('access_token'))), 'F17 the sign-in details are cleared from the address');
+    check(!(await pg.evaluate(() => location.hash.includes('access_token'))), 'F17 the log-in details are cleared from the address');
     await pg.fill('#npf [name=password]', 'new-password-2'); await pg.fill('#npf [name=password2]', 'new-password-3'); await pg.click('#npf button[type=submit]');
     await pg.waitForSelector('#npf .err'); check(/don't match/.test(await pg.textContent('#npf .err')), 'F17 two different passwords are refused');
     await pg.fill('#npf [name=password]', 'short'); await pg.fill('#npf [name=password2]', 'short'); await pg.click('#npf button[type=submit]');
@@ -95,13 +95,13 @@ async function signIn(pg, email, pw) {
     await pg.fill('#npf [name=password]', 'new-password-2'); await pg.fill('#npf [name=password2]', 'new-password-2'); await pg.click('#npf button[type=submit]');
     await pg.waitForSelector('.hco', { timeout: 10000 }); check(true, 'F17 saved, then on to the Riyeser home');
     check(acct.puts.some((x) => x.password === 'new-password-2'), 'F17 updateUser({ password }) sent');
-    check(acct.logouts.includes('others'), 'F17 other devices signed out (logout scope=others)');
+    check(acct.logouts.includes('others'), 'F17 other devices logged out (logout scope=others)');
     await pg.close();
     const p2 = await page(b, acct, errs, 'F17b');
     const old = await signIn(p2, 'owner@sample.test', 'old-password-1'); check(/error/.test(old) && /isn't right/.test(old), 'F17 the old password now fails: ' + old);
     const nw = await signIn(p2, 'owner@sample.test', 'new-password-2'); check(nw === 'in', 'F17 the new password works');
-    // ---- F17: Change password while signed in (home -> 🔑 Change password)
-    await p2.click('#hpw'); await p2.waitForSelector('#cpf'); check(!(await p2.$('#cpf [name=code]')), 'F17 change password: no code box when two-step sign-in is off');
+    // ---- F17: Change password while logged in (home -> 🔑 Change password)
+    await p2.click('#hpw'); await p2.waitForSelector('#cpf'); check(!(await p2.$('#cpf [name=code]')), 'F17 change password: no code box when two-step log-in is off');
     await p2.fill('#cpf [name=current]', 'wrong-one-99'); await p2.fill('#cpf [name=password]', 'third-password-3'); await p2.fill('#cpf [name=password2]', 'third-password-3');
     await p2.click('#cpf button[type=submit]'); await p2.waitForSelector('#cperr .err');
     check(/current password isn't right/.test(await p2.textContent('#cperr .err')), 'F17 change password: a wrong current password is refused');
@@ -109,12 +109,12 @@ async function signIn(pg, email, pw) {
     await p2.fill('#cpf [name=current]', 'new-password-2'); await p2.click('#cpf button[type=submit]');
     await p2.waitForSelector('.mcard h3:has-text("Password changed")'); check(acct.password === 'third-password-3', 'F17 change password: the new password is saved');
     check(acct.logouts.filter((x) => x === 'others').length >= 2, 'F17 change password signs out other devices');
-    await p2.click('#cl'); check(!!(await p2.$('.hco')), 'F17 still signed in on this page after changing it');
-    const p3 = await page(b, acct, errs, 'F17c'); check(await signIn(p3, 'owner@sample.test', 'third-password-3') === 'in', 'F17 sign in with the changed password works');
+    await p2.click('#cl'); check(!!(await p2.$('.hco')), 'F17 still logged in on this page after changing it');
+    const p3 = await page(b, acct, errs, 'F17c'); check(await signIn(p3, 'owner@sample.test', 'third-password-3') === 'in', 'F17 log in with the changed password works');
     check(/error/.test(await signIn(p3, 'owner@sample.test', 'new-password-2')), 'F17 the previous password fails');
     await p2.close(); await p3.close(); }
 
-  // ---- F17 with two-step sign-in on: the reset link asks for the code first, Change password asks for a code too
+  // ---- F17 with two-step log-in on: the reset link asks for the code first, Change password asks for a code too
   { const acct = newAcct({ factors: [{ id: 'f1', factor_type: 'totp', status: 'verified', friendly_name: 'Riyeser phone' }] }); fakeServer(acct); const pg = await page(b, acct, errs, 'F17mfa');
     await pg.goto(BASE + '/link/' + linkHash(acct, 'recovery'));
     await pg.waitForSelector('#cs', { timeout: 10000 }); check(true, 'F17 2FA: reset link asks for the 6-number code first');
@@ -133,7 +133,7 @@ async function signIn(pg, email, pw) {
   { const acct = newAcct(); fakeServer(acct); const pg = await page(b, acct, errs, 'F1');
     await pg.goto(BASE + '/link/' + linkHash(acct, 'signup'));
     await pg.waitForSelector('#confirmed', { timeout: 10000 }); const t = await pg.textContent('#confirmed');
-    check(/Email confirmed/.test(t) && /owner@sample\.test/.test(t), 'F1 "Email confirmed" and who is signed in');
+    check(/Email confirmed/.test(t) && /owner@sample\.test/.test(t), 'F1 "Email confirmed" and who is logged in');
     check(!(await pg.evaluate(() => location.hash.includes('access_token'))), 'F1 the token is cleared from the address');
     await pg.click('#cgo'); await pg.waitForSelector('.hco'); check(true, 'F1 Continue -> the account works (Riyeser home)');
     await pg.close();
@@ -149,8 +149,8 @@ async function signIn(pg, email, pw) {
     // what the old page left behind: an unfinished set-up with the name the old code would use this minute
     const acct = newAcct({ factors: [{ id: 'f0', factor_type: 'totp', status: 'unverified', friendly_name: 'Riyeser ' + minute }] }); fakeServer(acct);
     const pg = await page(b, acct, errs, 'S6');
-    check(await signIn(pg, 'owner@sample.test', 'old-password-1') === 'in', 'S6 signed in (owner, two-step off)');
-    check(!!(await pg.$('#hmfa')), 'S6 the "Turn on two-step sign-in" reminder shows');
+    check(await signIn(pg, 'owner@sample.test', 'old-password-1') === 'in', 'S6 logged in (owner, two-step off)');
+    check(!!(await pg.$('#hmfa')), 'S6 the "Turn on two-step log-in" reminder shows');
     await pg.click('#hmfa'); await pg.waitForSelector('#vf', { timeout: 5000 }); check(await pg.isVisible('.qr img'), 'S6 one click right after load shows the QR code (no "already exists")');
     check(!acct.factors.some((f) => f.id === 'f0'), 'S6 the unfinished set-up was removed first');
     check(new Set(acct.enrolls).size === acct.enrolls.length && /\d{2}:\d{2}:\d{2} [a-z0-9]+$/.test(acct.enrolls[0]), 'S6 a name of its own: ' + acct.enrolls[0]);
@@ -161,11 +161,11 @@ async function signIn(pg, email, pw) {
     await pg.click('.mcard #cl'); await pg.waitForTimeout(300);
     check(!(await pg.$('#hmfa')), 'S6 after turning it on the reminder is gone');
     check(acct.factors.length === 1 && acct.factors[0].status === 'verified', 'S6 exactly one factor, verified');
-    // another page that signed in before it was turned on
+    // another page that logged in before it was turned on
     const acct2 = newAcct(); fakeServer(acct2); const p2 = await page(b, acct2, errs, 'S6b');
-    check(await signIn(p2, 'owner@sample.test', 'old-password-1') === 'in' && !!(await p2.$('#hmfa')), 'S6 a second page signed in with two-step off');
+    check(await signIn(p2, 'owner@sample.test', 'old-password-1') === 'in' && !!(await p2.$('#hmfa')), 'S6 a second page logged in with two-step off');
     acct2.factors.push({ id: 'f7', factor_type: 'totp', status: 'verified', friendly_name: 'Riyeser other' });   // turned on elsewhere
-    await p2.click('#hmfa'); await p2.waitForSelector('.mcard #vf'); check(/after this page signed in/.test(await p2.textContent('.mcard')), 'S6 that page asks for one code to catch up');
+    await p2.click('#hmfa'); await p2.waitForSelector('.mcard #vf'); check(/after this page logged in/.test(await p2.textContent('.mcard')), 'S6 that page asks for one code to catch up');
     await p2.fill('#vf input', '246810'); await p2.click('#vf .btn.p'); await p2.waitForTimeout(600);
     check(!(await p2.$('#hmfa')), 'S6 ...and the reminder goes away');
     check(!acct2.enrolls.length, 'S6 ...without starting a second set-up');

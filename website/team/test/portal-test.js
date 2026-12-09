@@ -1,4 +1,4 @@
-// The customer portal (owner, 9 Dec 2026): riyeser.com/link after signing in. In the demo (two-step off, as for every
+// The customer portal (owner, 9 Dec 2026): riyeser.com/link after logging in. In the demo (two-step off, as for every
 // customer), checks each tab and that its actions use the real calls: My Apps; Team (add a member by email with chosen
 // apps, an app switched off for a person, invitation shown); Billing (?demo&billing: search, filter, receipt); Refunds
 // (choose the payment in dispute); Access codes (a one-person join code); Support (a new request is listed).

@@ -1445,7 +1445,7 @@
       const lv = await api.aal();
       if (lv.currentLevel !== 'aal2') {
         if (lv.nextLevel === 'aal2') return gate('', 'code');
-        return blocked('<h1>Enable two-factor authentication first</h1><p>Riyeser HQ needs two-step sign-in. Open <a href="/link/">Riyeser Link Chat</a>, click <b>🔐 Security</b> and turn it on, then come back and sign in again.</p>');
+        return blocked('<h1>Enable two-factor authentication first</h1><p>Riyeser HQ needs two-step sign-in. Open <a href="/account/">Riyeser Link Chat</a>, click <b>🔐 Security</b> and turn it on, then come back and sign in again.</p>');
       }
       await loadMe();
       if (!S.me || !S.me.active) return blocked('<h1>Not Riyeser HQ staff</h1><p>This account isn\'t on the Riyeser HQ team. Ask a Riyeser HQ owner to add you.</p>');
@@ -3726,7 +3726,7 @@
         <td>${s.active ? '<span class="pill ok">Active</span>' : '<span class="pill">Switched off</span>'}</td><td>${day(s.added_at)}</td>
         <td><div class="row"><button type="button" class="btn sm" data-access="${esc(s.user_id)}">${personEditable(s, D) ? 'Role and access' : 'See access'}</button>
           ${isMe(s) ? '<span class="muted small">you</span>' : mng ? `<button type="button" class="btn sm" data-toggle="${esc(s.user_id)}">${s.active ? 'Switch off' : 'Switch on'}</button>` : ''}</div></td></tr>`).join('')}</table></div>
-      ${mng ? `<div class="card" style="margin-top:14px"><h3>Add someone to the HQ team</h3><p class="muted small">They need a Riyeser account first (riyeser.com/link), and must turn on two-step sign-in there. You can tick or untick their permissions afterwards.</p>
+      ${mng ? `<div class="card" style="margin-top:14px"><h3>Add someone to the HQ team</h3><p class="muted small">They need a Riyeser account first (riyeser.com/account), and must turn on two-step sign-in there. You can tick or untick their permissions afterwards.</p>
         <form id="as" class="grid g3"><label class="f"><span>Email</span><input type="email" name="email" required></label><label class="f"><span>Name</span><input name="name" required maxlength="60"></label>
         <label class="f"><span>Standard role</span><select name="role">${rolesFor(D).map((r) => `<option value="${esc(r.key)}"${r.key === 'support' ? ' selected' : ''}>${esc(r.name)}${r.builtin ? '' : ' (custom)'}</option>`).join('')}</select></label><div><button class="btn p">Add</button></div></form></div>` : ''}
       ${settings ? `<div class="card" style="margin-top:14px" id="settings"><h3>HQ settings <small>· owners only</small></h3><form id="setf" class="grid g2">

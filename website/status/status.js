@@ -16,7 +16,7 @@
       ${open.map((o) => `<article class="inc"><h2>${esc(o.title)}</h2><p class="meta">${esc(o.service || 'Riyeser')} · ${esc(IMPACT[o.impact] || 'Minor')} · ${esc(STATUS[o.status] || o.status)} · since ${esc(when(o.started_at))}</p>
         ${(o.updates || []).length ? `<ol>${o.updates.map((u) => `<li><time>${esc(when(u.at))}</time> ${esc(u.body)}</li>`).join('')}</ol>` : ''}</article>`).join('')}
       <h2 class="rh">Past 14 days</h2>${recent.length ? `<ul class="past">${recent.map((r) => `<li><b>${esc(r.title)}</b> · ${esc(r.service || 'Riyeser')} · ${esc(when(r.started_at))} to ${esc(when(r.resolved_at))}</li>`).join('')}</ul>` : '<p class="muted">No problems in the past 14 days.</p>'}
-      <p class="muted foot">Need help? <a href="/link/?contact">Contact Riyeser support</a>. Riyeser Link Office desk phones keep working on the office network during an internet problem.</p>`;
+      <p class="muted foot">Need help? <a href="/account/?contact">Contact Riyeser support</a>. Riyeser Link Office desk phones keep working on the office network during an internet problem.</p>`;
   }
   async function load() {
     if (REST.startsWith('__')) { el.innerHTML = '<p class="muted">Status isn’t available here.</p>'; return; }

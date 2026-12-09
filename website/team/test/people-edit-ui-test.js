@@ -60,7 +60,7 @@ const out = process.argv[2] || '';
     });
     await check(`${tag}: a person's name can be changed under Manage`, async () => {
       await go(pg, 'people', 'everyone'); await pg.click('#mgopen [data-cc-person="u-jordan"]'); await pg.waitForSelector('#mgopen [data-cc-form="person"] [name="name"]');
-      assert.ok(/they change it themselves/.test(await main(pg)), 'their own sign-in email is theirs to change');
+      assert.ok(/they change it themselves/.test(await main(pg)), 'their own log-in email is theirs to change');
       await pg.fill('#mgopen [data-cc-form="person"] [name="name"]', 'Jordan Lee-Smith'); await pg.click('#mgopen [data-cc-form="person"] button.cc-btn:not([data-cc-act])'); await pg.waitForTimeout(500);
       await go(pg, 'people', 'everyone'); await pg.waitForTimeout(200); assert.ok(/Jordan Lee-Smith/.test(await main(pg)), 'the new name shows');
       assert.ok(!(await sideways(pg)), 'no sideways scroll');

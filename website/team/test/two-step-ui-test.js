@@ -1,9 +1,9 @@
-// Easier two-step sign-in on riyeser.com/link (Playwright), in the demo and against a pretend Supabase:
+// Easier two-step log-in on riyeser.com/link (Playwright), in the demo and against a pretend Supabase:
 //   the code prompt with "Trust this browser for 30 days", a trusted browser unlocking Management without a code (and
 //   asking again once removed), backup codes (shown once, print/download) and using one, "Email me a code", the owner's
-//   Security → Sign-in rules (Optional shows a plain warning, a reason is needed, it goes in the audit log), the emailed-code
-//   alert under Needs you, Settings → Sign-in and security with trusted devices; and the sign-in code screen: trust ticked
-//   once, the next sign-in on that browser needs no code. 1366x768 and 390 wide: no sideways scroll.
+//   Security → Log-in rules (Optional shows a plain warning, a reason is needed, it goes in the audit log), the emailed-code
+//   alert under Needs you, Settings → Login and security with trusted devices; and the log-in code screen: trust ticked
+//   once, the next log-in on that browser needs no code. 1366x768 and 390 wide: no sideways scroll.
 // Build the site (node website/build-combined.mjs), serve website/public on port 8090, then:
 //   node two-step-ui-test.js [folder for screenshots]
 const { chromium } = require('playwright');
@@ -52,13 +52,13 @@ let fails = 0; const ok = (cond, what) => { if (!cond) { fails++; console.log(' 
     ok(await pg.evaluate(() => { try { return !!JSON.parse(localStorage.getItem('riyeser.twostep.device'))['u-me'].token; } catch { return false; } }), 'this browser keeps its key');
     await pg.evaluate(() => window.RiyeserTeam.management.lock()); await nav(pg, 'manage');
     await pg.waitForSelector('#mgopen', { timeout: 5000 }); ok(true, 'trusted: Management unlocks again without a code');
-    // 4. the owner's sign-in rules, and the emailed-code alert
+    // 4. the owner's log-in rules, and the emailed-code alert
     await pg.evaluate(() => { const b = document.querySelector('[data-cc-nav="security"]'); if (b) b.click(); });
     if (!(await pg.$('#cc-tsalerts'))) { await pg.evaluate(() => { const b = document.querySelector('[data-cc-nav="security"]'); if (b) b.click(); }); }
-    await pg.waitForSelector('#cc-tsalerts'); ok(/Alex Nguyen signed in with an emailed code/.test(await pg.textContent('#cc-tsalerts')), 'Security shows Alex’s emailed-code sign-in');
+    await pg.waitForSelector('#cc-tsalerts'); ok(/Alex Nguyen logged in with an emailed code/.test(await pg.textContent('#cc-tsalerts')), 'Security shows Alex’s emailed-code log-in');
     await shot(pg, `owner-security-overview-${tag}`);
     await pg.click('[data-cc-tab="signin"]'); await pg.waitForSelector('[data-cc-form="twostep"]');
-    ok(await noSideways(pg), 'no sideways scroll (sign-in rules)');
+    ok(await noSideways(pg), 'no sideways scroll (log-in rules)');
     await shot(pg, `owner-settings-${tag}`, w < 600 ? '.cc-tsform' : null);
     await pg.check('input[name="required"][value="false"]'); await pg.waitForSelector('.cc-tswarn');
     ok(/just their password/.test(await pg.textContent('.cc-tswarn')), 'Optional shows a plain warning');
@@ -70,8 +70,8 @@ let fails = 0; const ok = (cond, what) => { if (!cond) { fails++; console.log(' 
     await pg.click('[data-cc-form="twostep"] button[type="submit"]'); await pg.waitForSelector('#askyes'); await pg.click('#askyes');
     await pg.waitForFunction(() => /Optional/.test((document.querySelector('[data-cc-form="twostep"] .cc-check.on') || {}).textContent || '') && /Last changed/.test(document.querySelector('.cc-tsform').textContent));
     await pg.click('[data-cc-tab="audit"]'); await pg.waitForSelector('.cc-audit');
-    ok(/changed the sign-in rules/.test(await pg.textContent('.cc-audit')) && /Tevita has no smartphone/.test(await pg.textContent('.cc-audit')), 'the audit log has the change and why');
-    // 5. Settings → Sign-in and security, trusted devices, backup codes
+    ok(/changed the log-in rules/.test(await pg.textContent('.cc-audit')) && /Tevita has no smartphone/.test(await pg.textContent('.cc-audit')), 'the audit log has the change and why');
+    // 5. Settings → Login and security, trusted devices, backup codes
     await nav(pg, 'signin'); await pg.waitForSelector('#ts-devices .ts-dev');
     ok(/This browser/.test(await pg.textContent('#ts-devices')) && /7 of 10 left/.test(await pg.textContent('#ts-main')), 'my page: methods, this browser trusted, 7 backup codes left');
     ok(await noSideways(pg), 'no sideways scroll (my page)');
@@ -95,14 +95,14 @@ let fails = 0; const ok = (cond, what) => { if (!cond) { fails++; console.log(' 
     await pg.close();
   }
 
-  // ---- the sign-in code screen against a pretend Supabase: trust ticked once, the next sign-in needs no code
-  console.log('-- the sign-in code screen');
+  // ---- the log-in code screen against a pretend Supabase: trust ticked once, the next log-in needs no code
+  console.log('-- the log-in code screen');
   const user = { id: 'aaaaaaaa-0000-4000-8000-000000000001', email: 'sam@sampletrading.example', factors: [{ id: 'f1', factor_type: 'totp', status: 'verified' }] };
   const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
   const token = (aal) => `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: user.id, aal, session_id: 'bbbbbbbb-0000-4000-8000-000000000001', amr: [{ method: 'password', timestamp: 1 }], exp: Math.floor(Date.now() / 1000) + 3600, role: 'authenticated' })}.sig`;
   const srv = { level: 'aal1', trusted: null, calls: [] };
   const ctx = await b.newContext({ viewport: { width: 1366, height: 768 } });
-  await ctx.route('**/link/config.js*', (r) => r.fulfill({ contentType: 'text/javascript', body: 'window.RIYESER_TEAM={supabaseUrl:"https://fake.supabase.test",supabaseKey:"sb_publishable_test"};' }));
+  await ctx.route('**/{link,account}/config.js*', (r) => r.fulfill({ contentType: 'text/javascript', body: 'window.RIYESER_TEAM={supabaseUrl:"https://fake.supabase.test",supabaseKey:"sb_publishable_test"};' }));
   await ctx.route('https://fake.supabase.test/**', async (r) => {
     const u = new URL(r.request().url()); const m = r.request().method(); srv.calls.push(`${m} ${u.pathname}`);
     const json = (body, status = 200) => r.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) });
@@ -126,14 +126,14 @@ let fails = 0; const ok = (cond, what) => { if (!cond) { fails++; console.log(' 
   const p2 = await ctx.newPage(); p2.on('pageerror', (e) => errs.push('signin: ' + e.message));
   const signIn = async () => { await p2.goto(BASE + '/link/?chat'); await p2.waitForSelector('#gf'); await p2.fill('input[name=email]', user.email); await p2.fill('input[name=password]', 'right-password'); await p2.click('button[type=submit]'); };
   await signIn(); await p2.waitForSelector('#cs');
-  ok(await p2.isVisible('#cstrust') && await p2.isVisible('[data-ts-mode="email"]'), 'sign-in code screen: Trust, backup code and Email me a code');
+  ok(await p2.isVisible('#cstrust') && await p2.isVisible('[data-ts-mode="email"]'), 'log-in code screen: Trust, backup code and Email me a code');
   await shot(p2, 'signin-code-trust-1366');
-  await p2.setViewportSize({ width: 390, height: 844 }); ok(await noSideways(p2), 'no sideways scroll (sign-in code, 390)'); await shot(p2, 'signin-code-trust-390'); await p2.setViewportSize({ width: 1366, height: 768 });
+  await p2.setViewportSize({ width: 390, height: 844 }); ok(await noSideways(p2), 'no sideways scroll (log-in code, 390)'); await shot(p2, 'signin-code-trust-390'); await p2.setViewportSize({ width: 1366, height: 768 });
   await p2.check('#cstrust'); await p2.fill('#cscode', '246810'); await p2.click('#csgo'); await p2.waitForSelector('#lkshell', { timeout: 8000 });
   ok(!!srv.trusted && /^[0-9a-f]{64}$/.test(srv.trusted), 'a 64-hex key was sent to be trusted (Riyeser keeps only its hash)');
-  await p2.evaluate(() => localStorage.removeItem('riyeser.team.session'));   // signed out, the trust stays on this browser
+  await p2.evaluate(() => localStorage.removeItem('riyeser.team.session'));   // logged out, the trust stays on this browser
   srv.calls.length = 0; await signIn(); await p2.waitForSelector('#lkshell', { timeout: 8000 });
-  ok(!(await p2.$('#cs')) && srv.calls.includes('POST /rest/v1/rpc/two_step_use_device') && !srv.calls.some((c) => c.includes('/verify')), 'the next sign-in on this browser: no code');
+  ok(!(await p2.$('#cs')) && srv.calls.includes('POST /rest/v1/rpc/two_step_use_device') && !srv.calls.some((c) => c.includes('/verify')), 'the next log-in on this browser: no code');
   await ctx.close();
 
   console.log('errors:', errs.length ? errs : 'none');

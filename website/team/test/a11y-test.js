@@ -1,7 +1,7 @@
 // M21: accessibility checks on riyeser.com and Riyeser Link (what axe-core flagged in round 20), without extra packages:
 //   small grey text on the home and pricing cards at least 4.5:1; heading levels never skip (h2 -> h4); "Skip to content"
 //   is the first thing Tab reaches; in Link, white initials on every avatar colour at least 4.5:1, nothing that acts as a
-//   button has buttons inside, the "Search people" box shows a focus ring, and the sign-in email box is autocomplete="username".
+//   button has buttons inside, the "Search people" box shows a focus ring, and the log-in email box is autocomplete="username".
 // With AXE=path/to/axe.min.js it also runs axe-core (WCAG 2 A/AA + best practice) on the same pages and lists what it finds.
 // Run: build the site, serve website/public on 8090 (or LINK_BASE), then `node website/team/test/a11y-test.js`. Exits 1 on failure.
 const { chromium } = require('playwright');
@@ -103,8 +103,8 @@ const CONTRAST = () => {
     else check(false, 'M21 Link: the Search people box is there');
     await axe(pg, '/link/?demo'); await pg.close(); }
   { const pg = await page('/link/'); await pg.waitForSelector('#gf');
-    check(await pg.getAttribute('#gf [name=email]', 'autocomplete') === 'username', 'M21 Link sign-in: the email box is autocomplete="username"');
-    await axe(pg, '/link/ (sign in)'); await pg.close(); }
+    check(await pg.getAttribute('#gf [name=email]', 'autocomplete') === 'username', 'M21 Link log-in: the email box is autocomplete="username"');
+    await axe(pg, '/link/ (log in)'); await pg.close(); }
 
   check(!errs.length, 'no page errors ' + errs.join(' | '));
   await b.close();

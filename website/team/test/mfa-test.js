@@ -1,4 +1,4 @@
-// Two-step sign-in and the change history: in the demo, and the sign-in code screen against a pretend server.
+// Two-step log-in and the change history: in the demo, and the log-in code screen against a pretend server.
 const { chromium } = require('playwright');
 const BASE = process.env.LINK_BASE || 'http://127.0.0.1:8090';   // LINK_BASE=http://127.0.0.1:8091 to use another port
 (async () => {
@@ -15,7 +15,7 @@ const BASE = process.env.LINK_BASE || 'http://127.0.0.1:8090';   // LINK_BASE=ht
   await pg.click('#cohist'); await pg.waitForSelector('.hist');
   console.log('history:', await pg.evaluate(() => [...document.querySelectorAll('.hl')].map((x) => x.textContent.replace(/\s+/g, ' ').trim()).slice(0, 3)));
   await pg.screenshot({ path: out + '/mfa-history.png' }); await pg.click('#cl');
-  // turn it off (easier two-step): Security opens Settings -> Sign-in and security; while the business requires it for
+  // turn it off (easier two-step): Security opens Settings -> Login and security; while the business requires it for
   // owners, it stays on; the owner makes it optional (with a reason), then it can be turned off, and Management opens
   // with just the password; turning it on again shows the backup codes
   await pg.click('#cosec'); await pg.waitForSelector('.ts-page');
@@ -37,9 +37,9 @@ const BASE = process.env.LINK_BASE || 'http://127.0.0.1:8090';   // LINK_BASE=ht
   await pg.click('.mcard #cl'); await nav('manage'); await pg.waitForSelector('#mgopen'); await pg.click('#mgopen [data-cc-nav="overview"]'); await pg.waitForSelector('#coppl'); await pg.click('#coppl'); await pg.waitForSelector('details.brm'); console.log('People opens now (the code just typed unlocked Management):', await pg.textContent('.mcard h3'));
   await pg.click('#cl'); await nav('settings'); console.log('nag gone:', !(await pg.$('#mfanag')));
 
-  // sign in to an account with two-step on: asks for the code, then lets you in
+  // log in to an account with two-step on: asks for the code, then lets you in
   const p2 = await b.newPage({ viewport: { width: 1000, height: 800 } }); p2.on('pageerror', (e) => errs.push('signin: ' + e.message));
-  await p2.route('**/link/config.js*', (r) => r.fulfill({ contentType: 'text/javascript', body: 'window.RIYESER_TEAM={supabaseUrl:"https://fake.supabase.test",supabaseKey:"sb_publishable_test"};' }));
+  await p2.route('**/{link,account}/config.js*', (r) => r.fulfill({ contentType: 'text/javascript', body: 'window.RIYESER_TEAM={supabaseUrl:"https://fake.supabase.test",supabaseKey:"sb_publishable_test"};' }));
   const user = { id: 'aaaaaaaa-0000-4000-8000-000000000001', email: 'owner@sample.test', factors: [{ id: 'f1', factor_type: 'totp', status: 'verified' }] };
   const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
   const token = (aal) => `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: user.id, aal, amr: [{ method: 'password', timestamp: 1 }], exp: Math.floor(Date.now() / 1000) + 3600, role: 'authenticated' })}.sig`;

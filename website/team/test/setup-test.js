@@ -18,7 +18,7 @@ async function open(b, o = {}) {
   const aal = o.aal || 'aal1';
   const token = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: user.id, aal, amr: [{ method: 'password', timestamp: 1 }], exp: Math.floor(Date.now() / 1000) + 3600, role: 'authenticated' })}.sig`;
   const ws = { id: 'w1', name: 'Sample Plumbing', invite_code: 'AB12CD34', company_code: 'RIY-7K3M-Q2', kind: 'business', country: 'Fiji', ...(o.details ? { tax_number: '50-12345-0-1', address: '4 Harbour Rd, Suva', phone: '+679 330 0000', email: 'office@sample.test' } : {}) };
-  await pg.route('**/link/config.js*', (r) => r.fulfill({ contentType: 'text/javascript', body: 'window.RIYESER_TEAM={supabaseUrl:"https://fake.supabase.test",supabaseKey:"sb_publishable_test"};' }));
+  await pg.route('**/{link,account}/config.js*', (r) => r.fulfill({ contentType: 'text/javascript', body: 'window.RIYESER_TEAM={supabaseUrl:"https://fake.supabase.test",supabaseKey:"sb_publishable_test"};' }));
   await pg.route('https://fake.supabase.test/**', async (r) => {
     const u = new URL(r.request().url()); const p = u.pathname; const fn = p.replace('/rest/v1/rpc/', '');
     const json = (body, status = 200) => r.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) });
