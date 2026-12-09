@@ -165,10 +165,10 @@ select pg_temp.as_user('11111111-1111-1111-1111-111111111111');
 select pg_temp.refused(format('select public.person_invite_email(%L, %L, %L, %L, false, null, null, null, null)', :'ws', 'ten@a.test', 'Second books', 'bookkeeper'),
   'a second accountant is not free', 'All 5 users');
 
--- One plan only: someone using only POS needs a Business Suite user, not a Pro Tools one. Business is full, Pro has room.
--- (Pro Tools: owner, Sam, Kim, Fay = 4 + Sev held = 5.) Kim's access can't grow into a full plan; existing access stays.
-select pg_temp.refused(format('select public.person_invite_email(%L, %L, %L, %L, false, null, array[%L], null, null)', :'ws', 'ten@a.test', 'Till', 'sales', 'pos'),
-  'POS-only when Business Suite is full', 'Business Suite');
+-- POS has unlimited cashiers (owner, 9 Dec 2026: users per product): someone using only POS takes no user at all, so
+-- they get in even though Business Suite is full. (Pro Tools: owner, Sam, Kim, Fay = 4 + Sev held = 5.)
+select (public.person_invite_email(:'ws', 'ten@a.test', 'Till', 'sales', false, null, array['pos'], null, null) ->> 'id') as tillinv \gset
+select public.person_invite_cancel(:'tillinv');
 select public.set_person_access(:'ws', '44444444-4444-4444-4444-444444444444', array['pos'], null);   -- narrowing is always fine
 do $$ declare u json := public.users_licences(current_setting('test.ws')::uuid); begin
   assert (u -> 'plans' -> 1 ->> 'assigned')::int = 3, 'Kim no longer uses a Pro Tools user: ' || (u -> 'plans' -> 1);
@@ -209,5 +209,45 @@ update public.email_outbox set status = 'sent', sent_at = now() where template =
 do $$ begin
   assert not exists (select 1 from public.email_outbox where template = 'person_invite' and (body_text like '%invite=%' or body_html is not null)), 'links scrubbed';
 end $$;
+
+-- Invoices: 3 users per business (owner, 9 Dec 2026). A fresh business: nothing is counted until Invoices is on (trial).
+set role authenticated;
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000010');
+select public.create_team('Invoice Co', 'Ivy') as wsi \gset
+select set_config('test.wsi', :'wsi', false);
+select public.person_invite_email(:'wsi', 'i2@a.test', 'Two', 'staff', false, null, array['invoices'], null, null) is not null as i2;
+select public.person_invite_email(:'wsi', 'i3@a.test', 'Three', 'staff', false, null, array['invoices'], null, null) is not null as i3;
+select public.person_invite_email(:'wsi', 'i4@a.test', 'Four', 'staff', false, null, array['invoices'], null, null) is not null as i4_ok_while_off;
+select public.person_invite_cancel((select id from public.person_invites where email = 'i4@a.test'));
+select (public.activate_product(:'wsi', 'invoices') ->> 'started')::boolean as invoices_trial_started;
+do $$ declare u json := public.users_licences(current_setting('test.wsi')::uuid); p json; begin
+  select x into p from json_array_elements(u -> 'plans') x where x ->> 'plan' = 'invoices';
+  assert (p ->> 'on')::boolean and (p ->> 'seats')::int = 3 and (p ->> 'included')::int = 3, 'Invoices on, 3 users: ' || p;
+  assert (p ->> 'assigned')::int = 1 and (p ->> 'reserved')::int = 2, 'Ivy (owner) + 2 held: ' || p;
+end $$;
+select pg_temp.refused(format('select public.person_invite_email(%L, %L, %L, %L, false, null, array[%L], null, null)', :'wsi', 'i5@a.test', 'Five', 'staff', 'invoices'),
+  'a 4th Invoices user', 'All 3 Invoices users');
+select pg_temp.refused(format('select public.person_invite_email(%L, %L, %L, %L, false, null, null, null, null)', :'wsi', 'i5@a.test', 'Five', 'staff'),
+  'a 4th person with every program (Invoices among them)', 'All 3 Invoices users');
+-- POS only: unlimited cashiers; the free accountant still gets in with Invoices
+select public.person_invite_email(:'wsi', 'p1@a.test', 'Cash One', 'sales', false, null, array['pos'], null, null) is not null as pos_only_ok;
+select public.person_invite_email(:'wsi', 'b1@a.test', 'Bo Books', 'bookkeeper', false, null, array['invoices'], null, null) is not null as accountant_free;
+-- a member's access can't grow into a full Invoices; narrowing is fine
+reset role;
+insert into public.members (workspace_id, user_id, display_name, role, job_role, programs)
+  values (current_setting('test.wsi')::uuid, 'a0000000-0000-4000-8000-000000000006', 'Cash Two', 'member', 'sales', array['pos']);
+set role authenticated;
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000010');
+select pg_temp.refused(format('select public.set_person_access(%L, %L, array[%L, %L], null)', :'wsi', 'a0000000-0000-4000-8000-000000000006', 'pos', 'invoices'),
+  'giving a cashier Invoices when its 3 users are taken', 'All 3 Invoices users');
+-- HQ can give more Invoices users after a payment (company_plans.users->invoices)
+reset role;
+insert into public.company_plans (workspace_id, users) values (current_setting('test.wsi')::uuid, '{"invoices": 5}')
+  on conflict (workspace_id) do update set users = '{"invoices": 5}';
+do $$ begin assert public.plan_seats(current_setting('test.wsi')::uuid, 'invoices') = 5, 'paid Invoices users count'; end $$;
+set role authenticated;
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000010');
+select public.set_person_access(:'wsi', 'a0000000-0000-4000-8000-000000000006', array['pos', 'invoices'], null) is null as now_fits;
+reset role;
 
 select 'ALL SEATS AND INVITATIONS TESTS PASSED';
