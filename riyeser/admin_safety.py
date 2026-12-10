@@ -66,7 +66,7 @@ LABELS = {
     "pos_return_no_receipt": "Return without receipt", "pos_store_credit_issued": "Store credit issued",
     "pos_price_override": "Price changed at the till", "pos_approval": "Manager approval",
     "pos_till_open": "Till opened", "pos_till_close": "Till closed",
-    "stock_adjust": "Stock adjusted", "stocktake_start": "Stocktake started", "stocktake_submit": "Stocktake counts sent",
+    "stock_adjust": "Stock adjusted", "online_change": "Change from online", "stocktake_start": "Stocktake started", "stocktake_submit": "Stocktake counts sent",
     "stocktake_approve": "Stocktake approved", "stocktake_cancel": "Stocktake cancelled",
     "stock_negative_item": "Sell below zero changed",
     "add_user": "User added", "save_user": "User changed", "delete_user": "User deleted", "remove_user": "User removed",

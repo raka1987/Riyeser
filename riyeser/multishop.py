@@ -308,10 +308,10 @@ def stock_snapshot(db):
                                               (loc,))}
     rows = []
     for it in db.execute("SELECT i.id, i.uid, i.sku, i.name, COALESCE(NULLIF(i.category,''), NULLIF(p.category,''), '')"
-                         " cat, i.avg_cost, i.reorder_level FROM items i LEFT JOIN items p ON p.id=i.parent_id"
+                         " cat, i.avg_cost, i.reorder_level, i.sell_price FROM items i LEFT JOIN items p ON p.id=i.parent_id"
                          " WHERE i.is_inventoried=1 AND i.active=1 AND COALESCE(i.has_variants,0)=0 ORDER BY i.name"):
         rows.append(dict(item_uid=it[1], sku=it[2] or "", name=it[3], cat=it[4] or "", qty=round(qty.get(it[0], 0), 3),
-                         reorder=reorder.get(it[0], it[6]), cost=round(it[5] or 0)))
+                         reorder=reorder.get(it[0], it[6]), cost=round(it[5] or 0), price=it[7] or 0))
     now = stamp(db)
     return record(db, "stock_snapshot", dict(items=rows[:1500], location=loc), now, now[:10])
 
