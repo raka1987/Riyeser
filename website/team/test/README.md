@@ -55,6 +55,11 @@
   only, never in the history); the test message and first sync; unlinking from the PC with a reason (and who) takes it
   out of its shop at once and retires its key; the limits (10 wrong codes and 60 calls an hour, 20 requests an hour per
   account and per code, 50 waiting per business); everything in the history.
+- `stock-online-test.sql`: stock and products from online (11 Dec 2026; same set-up; ends with `ALL STOCK ONLINE TESTS
+  PASSED`). Only the owner or an admin makes a change, always with a reason; the record is never edited or deleted;
+  each shop's PC collects only its own shop's changes with its own key and answers once; a move "in" waits for its
+  "out" and fails with it; product changes go to every PC joined when they were made; cancelling only before a PC
+  starts; another business sees nothing. The screens: `shops-stock-online-test.js` (plain Node).
 - `multishop-test.sql`: multi-shop steps 0 and A (same set-up; ends with `ALL MULTI-SHOP TESTS PASSED`). The group
   (one company or separate companies, the pricing placeholder: owners only, a reason every time), shops with their own
   day end and time zone, joining PCs to shops (the PC's sync token shown once, only its hash kept, unreadable), the five

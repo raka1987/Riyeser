@@ -29,7 +29,7 @@
   const SECTIONS = [
     { id: 'overview', label: 'Overview', icon: 'home', tabs: [] },
     // multi-shop step A (owner, 4 Dec 2026): every shop's takings, reports, stock and PCs, view only
-    { id: 'shops', label: 'Shops', icon: 'store', need: 'online', biz: true, tabs: [['today', 'Today'], ['reports', 'Reports'], ['stock', 'Stock'], ['pcs', 'Shops & PCs'], ['sync', 'Sync'], ['requests', 'Requests']] },
+    { id: 'shops', label: 'Shops', icon: 'store', need: 'online', biz: true, tabs: [['today', 'Today'], ['reports', 'Reports'], ['stock', 'Stock'], ['changes', 'Changes'], ['pcs', 'Shops & PCs'], ['sync', 'Sync'], ['requests', 'Requests']] },
     { id: 'people', label: 'People', icon: 'users', need: 'online', biz: true,
       tabs: [['everyone', 'Everyone'], ['licences', 'Users & licences'], ['codes', 'Invitations & codes'], ['requests', 'Join requests'], ['access', 'Access'], ['groups', 'Groups', true, true]] },
     { id: 'applications', label: 'Applications', icon: 'grid', tabs: [['plan', 'Your plan'], ['thispc', 'On this PC', false, false, 'pc']] },
@@ -827,7 +827,7 @@
   // shop and whether it is sending. All of it read from Riyeser online (shops_overview, shops_events, shops_stock),
   // which only gives each person the shops they may see, and costs only to people allowed to see them: the server
   // decides, these pages just show what came back. Nothing here changes sales or stock (approvals come later).
-  const SHOP_TABS = [['today', 'Today'], ['reports', 'Reports'], ['stock', 'Stock'], ['pcs', 'Shops & PCs'], ['sync', 'Sync'], ['requests', 'Requests']];
+  const SHOP_TABS = [['today', 'Today'], ['reports', 'Reports'], ['stock', 'Stock'], ['changes', 'Changes'], ['pcs', 'Shops & PCs'], ['sync', 'Sync'], ['requests', 'Requests']];
   // the switches on People → Access, in plain words: [key, label, what it means]
   const PERMS = [['reports', 'See takings and reports', 'Today, one shop and the reports, for their shops'],
     ['costs', 'See costs and margins', 'Cost of goods, gross profit and stock value'],
@@ -1014,7 +1014,7 @@
     const counts = { stock: (sh.stock || []).filter((x) => x.reorder > 0 && x.qty <= x.reorder).length || null, 'stock:warn': true, requests: ((model.link || {}).requests || []).length || null };
     const tabs = tabsHtml('shops', tab, ctx, mode, counts);
     const viewing = sh.viewing ? note(`You’re seeing what <b>${esc(sh.viewing)}</b> sees: ${sh.me.all_shops ? 'every shop' : plural((sh.sites || []).length, 'shop')}, ${sh.costs ? 'with' : 'without'} costs and margins. Riyeser online gives each person only this, whatever the screen.`, 'shield') : '';
-    if (!(sh.sites || []).length && tab !== 'pcs' && tab !== 'requests') {
+    if (!(sh.sites || []).length && tab !== 'pcs' && tab !== 'requests' && tab !== 'changes') {
       return `${shopsHead(sh, ctx, state, 'Every shop’s takings, reports, stock and PCs, side by side')}${tabs}${viewing}
         <div class="cc-panel">${empty(sh.viewing ? `${sh.viewing} can’t see any shop yet` : 'No shops yet', sh.viewing ? 'Tick shops for them in People → Access.' : 'Add your shops, the warehouse and head office under Shops & PCs, then join each PC to its shop. Sales start arriving as soon as a till sells.')}
         ${sh.viewing ? '' : `<div class="cc-frow">${btn(`${ic('plus')} Set up shops`, 'data-cc-tab="pcs"')}</div>`}</div>`;
@@ -1022,7 +1022,7 @@
     if (tab === 'today' && state.shop && (sh.sites || []).some((s) => s.id === state.shop)) return shopDrill(sh, model, ctx, state, tw, tabs, viewing);
     // one shop (a café or shop with no head office, owner 11 Dec 2026): Today is that shop's own page, no "All shops"
     if (tab === 'today' && onlyShop(sh)) return shopDrill(sh, model, ctx, { ...state, shop: onlyShop(sh).id }, tw, tabs, viewing);
-    const body = { today: shopsToday, reports: shopsReports, stock: shopsStock, pcs: shopsPcs, sync: shopsSync, requests: shopsRequests }[tab](sh, model, ctx, state, tw);
+    const body = { today: shopsToday, reports: shopsReports, stock: shopsStock, changes: shopsChanges, pcs: shopsPcs, sync: shopsSync, requests: shopsRequests }[tab](sh, model, ctx, state, tw);
     return `${body.head}${tabs}${viewing}${body.html}${linkDialog(sh, model, ctx, state)}`;
   }
   /** The day the Today page opens on: today once a shop has sold something, else yesterday (the morning look). */
@@ -1121,20 +1121,133 @@
   function shopsStock(sh, model, ctx, state, tw) {
     const { sites, items } = stockMatrix(sh); const q = String(state.q || '').trim().toLowerCase();
     const list = items.filter((x) => !q || `${x.name} ${x.sku} ${x.category}`.toLowerCase().includes(q));
-    const ideas = moveIdeas(sh); const costs = !!sh.costs;
-    const head = shopsHead(sh, ctx, state, 'Stock at every shop and the warehouse, from each shop’s latest figures less what it has sold since', btn(`${ic('ext')} Download CSV`, 'data-cc-act="stock-csv"', 's'));
+    const ideas = moveIdeas(sh); const costs = !!sh.costs; const can = canChangeStock(sh, model, ctx);
+    const stockSites = (sh.sites || []).filter((x) => x.kind !== 'head_office' && x.active !== false);
+    const acts = (can ? btn(`${ic('plus')} Adjust stock`, 'data-cc-act="stock-form" data-kind="stock_adjust"', 's') + btn('Record a delivery', 'data-cc-act="stock-form" data-kind="stock_receive"', 's')
+      + (stockSites.length > 1 ? btn('Move stock', 'data-cc-act="stock-form" data-kind="transfer"', 's') : '') + btn('Add a product', 'data-cc-act="product-edit" data-sku=""', 's') : '')
+      + btn(`${ic('ext')} Download CSV`, 'data-cc-act="stock-csv"', 's');
+    const head = shopsHead(sh, ctx, state, 'Stock at every shop and the warehouse, from each shop’s latest figures less what it has sold since', acts);
+    if (can && state.stockForm) return { head, html: stockForm(sh, state) };
+    if (can && state.productEdit) return { head, html: productForm(sh, state) };
+    const priceOf = (it) => { const x = Object.values(it.at).find((y) => y.price != null); return x ? x.price : null; };
     const cell = (it, s) => { const x = it.at[s.id]; if (!x) return '<span class="cc-meta">—</span>';
       const lowp = x.reorder > 0 && x.qty <= x.reorder; const spare = !lowp && x.reorder > 0 && x.qty >= x.reorder * 3 && sites.some((o) => o.id !== s.id && it.at[o.id] && it.at[o.id].reorder > 0 && it.at[o.id].qty <= it.at[o.id].reorder);
       return lowp ? `<span class="cc-pl is-warn cc-sh-q">${esc(qtyTxt(x.qty))} low</span>` : spare ? `<span class="cc-pl is-acc cc-sh-q">${esc(qtyTxt(x.qty))} spare</span>` : esc(qtyTxt(x.qty)); };
     const html = `${panel('Move spare stock', ideas.length ? ideas.map((m) => `<div class="cc-li"><span class="cc-ib">${ic('send')}</span><div class="cc-t"><b>${esc(m.title)}</b><small>${esc(m.why)}</small></div></div>`).join('')
         : `<div class="cc-okline">${ic('check')}<span>Nothing to move: no shop is low on something another shop has spare.</span></div>`, { sub: 'Suggestions only: nothing moves from here. Transfers between shops come in a later step.' })}
       <div class="cc-fbar"><label class="cc-find">${ic('search')}<input type="search" data-cc-filter="q" value="${esc(state.q || '')}" placeholder="Search products" aria-label="Search products" autocomplete="off"></label><span class="cc-fcnt" aria-live="polite">Showing ${list.length} of ${items.length}</span></div>
-      <div class="cc-panel cc-tblwrap"><table class="cc-tbl cc-sh-stock"><thead><tr><th>Product</th>${sites.map((s) => `<th class="cc-r">${swatch(colourOf(sh, s.id))}${esc(s.name)}</th>`).join('')}<th class="cc-r">All</th>${costs ? '<th class="cc-r cc-hide-s">Value at cost</th>' : ''}</tr></thead><tbody>
+      <div class="cc-panel cc-tblwrap"><table class="cc-tbl cc-sh-stock"><thead><tr><th>Product</th>${sites.map((s) => `<th class="cc-r">${swatch(colourOf(sh, s.id))}${esc(s.name)}</th>`).join('')}<th class="cc-r">All</th><th class="cc-r cc-hide-s">Price</th>${costs ? '<th class="cc-r cc-hide-s">Value at cost</th>' : ''}</tr></thead><tbody>
         ${list.map((it) => { const all = sites.reduce((n, s) => n + Number((it.at[s.id] || {}).qty || 0), 0); const val = sites.reduce((n, s) => n + Number((it.at[s.id] || {}).qty || 0) * Number((it.at[s.id] || {}).cost || 0), 0);
-          return `<tr><td><b>${esc(it.name)}</b><small class="cc-meta cc-sh-sku">${esc(it.sku || '')}</small></td>${sites.map((s) => `<td class="cc-r">${cell(it, s)}</td>`).join('')}<td class="cc-r"><b>${esc(qtyTxt(all))}</b></td>${costs ? `<td class="cc-r cc-hide-s">${esc(dollars(val))}</td>` : ''}</tr>`; }).join('') || `<tr><td colspan="${sites.length + 3}">${empty(items.length ? 'Nothing matches' : 'No stock figures yet', items.length ? 'Clear the search.' : 'Each shop sends its stock when its PC joins and after every till close.')}</td></tr>`}
+          return `<tr><td><b>${esc(it.name)}</b><small class="cc-meta cc-sh-sku">${esc(it.sku || '')}</small>${can && it.sku ? ` <button type="button" class="cc-lnk" data-cc-act="product-edit" data-sku="${esc(it.sku)}" aria-label="Change ${esc(it.name)}">Change</button>` : ''}</td>${sites.map((s) => `<td class="cc-r">${cell(it, s)}</td>`).join('')}<td class="cc-r"><b>${esc(qtyTxt(all))}</b></td><td class="cc-r cc-hide-s">${priceOf(it) == null ? '—' : esc(dollars(priceOf(it)))}</td>${costs ? `<td class="cc-r cc-hide-s">${esc(dollars(val))}</td>` : ''}</tr>`; }).join('') || `<tr><td colspan="${sites.length + 4}">${empty(items.length ? 'Nothing matches' : 'No stock figures yet', items.length ? 'Clear the search.' : 'Each shop sends its stock when its PC joins and after every till close.')}</td></tr>`}
       </tbody></table></div>
-      ${note('“Low” means at or below that shop’s own reorder level. Read only: stock is still counted and adjusted at each shop.')}`;
+      ${note(can ? '“Low” means at or below that shop’s own reorder level. A change made here goes to the shop’s PC the next time it’s online, and is kept under Changes with who, when and why.'
+        : '“Low” means at or below that shop’s own reorder level. Only the owner or an admin can change stock and products from here.')}`;
     return { head, html };
+  }
+  // ---- Stock and products from online (owner, 11 Dec 2026): the owner or an admin only; every change is kept (Changes)
+  const CHANGE_WORDS = { stock_adjust: 'Stock count or adjustment', stock_receive: 'Delivery', transfer_out: 'Stock moved out', transfer_in: 'Stock moved in', product: 'Product or price' };
+  const FORM_WORDS = { stock_adjust: ['Adjust stock', 'Set a product to what you counted, or add or take some away.'], stock_receive: ['Record a delivery', 'What arrived from a supplier. The shop’s PC makes the supplier bill.'],
+    transfer: ['Move stock', 'Stock leaves one shop and arrives at the other once it has left.'] };
+  function canChangeStock(sh, model, ctx) { return !!ctx.admin && !sh.viewing && (model.shopChanges ? model.shopChanges.can_change !== false : true); }
+  const amt = (c) => (c == null || c === '' ? '' : (Number(c) / 100).toFixed(2));
+  const cents = (v) => { const n = parseFloat(String(v || '').replace(/[^0-9.]/g, '')); return Number.isFinite(n) ? Math.round(n * 100) : null; };
+  function stockForm(sh, state) {
+    const f = state.stockForm; const { items } = stockMatrix(sh); const shops = (sh.sites || []).filter((x) => x.kind !== 'head_office' && x.active !== false);
+    const site = f.site || (shops[0] || {}).id || ''; const here = items.filter((it) => it.at[site]);
+    const rows = f.rows && f.rows.length ? f.rows : [{}]; const [title, sub] = FORM_WORDS[f.kind] || ['Change stock', ''];
+    const opt = (v, l, on) => `<option value="${esc(v)}"${on ? ' selected' : ''}>${esc(l)}</option>`;
+    const line = (r, i) => `<div class="cc-g2 tight cc-sc-line"><label class="cc-f"><span>Product</span><select name="p_${i}">${opt('', 'Choose a product', !r.key)}${here.map((it) => opt(it.key, `${it.name}${it.sku ? ` · ${it.sku}` : ''} (${qtyTxt(it.at[site].qty)} here)`, it.key === r.key)).join('')}</select></label>
+      <div class="cc-frow">${f.kind === 'stock_adjust' ? `<label class="cc-f"><span>How</span><select name="m_${i}">${opt('set', 'Set to (I counted)', (r.mode || 'set') === 'set')}${opt('add', 'Add (− to take away)', r.mode === 'add')}</select></label>` : ''}
+        <label class="cc-f"><span>${f.kind === 'stock_adjust' && (r.mode || 'set') === 'set' ? 'Counted' : 'Quantity'}</span><input name="q_${i}" inputmode="decimal" value="${esc(r.qty == null ? '' : r.qty)}" autocomplete="off" style="max-width:110px"></label>
+        ${f.kind === 'stock_receive' ? `<label class="cc-f"><span>Cost each (ex tax)</span><input name="c_${i}" inputmode="decimal" value="${esc(r.cost == null ? '' : amt(r.cost))}" placeholder="Last cost" autocomplete="off" style="max-width:120px"></label>` : ''}
+        ${rows.length > 1 ? btn('Remove', `data-cc-act="stock-row-del" data-i="${i}"`, 's sm') : ''}</div></div>`;
+    return `<button type="button" class="cc-crumb" data-cc-act="stock-close">${ic('back')} Stock</button>
+      <form class="cc-panel cc-form cc-sh-form cc-sh-edit" data-cc-form="stock" data-kind="${esc(f.kind)}" novalidate><h2 class="cc-pt"><span>${esc(title)}</span><small>${esc(sub)}</small></h2>
+        <div class="cc-g2 tight"><label class="cc-f"><span>${f.kind === 'transfer' ? 'From' : 'Shop'}</span><select name="site">${shops.map((x) => opt(x.id, x.name, x.id === site)).join('')}</select></label>
+          ${f.kind === 'transfer' ? `<label class="cc-f"><span>To</span><select name="to_site">${shops.filter((x) => x.id !== site).map((x) => opt(x.id, x.name, x.id === f.to)).join('')}</select></label>` : ''}
+          ${f.kind === 'stock_receive' ? `<label class="cc-f"><span>Supplier</span><input name="supplier" maxlength="120" value="${esc(f.supplier || '')}" autocomplete="off" placeholder="For example Pacific Wholesale"></label>` : ''}</div>
+        ${f.kind === 'stock_receive' ? `<label class="cc-f"><span>Their invoice or delivery number <small>(optional)</small></span><input name="reference" maxlength="60" value="${esc(f.reference || '')}" autocomplete="off"></label>` : ''}
+        ${here.length ? rows.map(line).join('') : empty('No stock figures from this shop yet', 'They arrive when its PC joins and after each till close.')}
+        ${here.length ? `<div class="cc-frow">${btn(`${ic('plus')} Another product`, 'data-cc-act="stock-row-add"', 's sm')}</div>` : ''}
+        <label class="cc-f"><span>Why <small>(kept with the change: who, when and why)</small></span><input name="why" maxlength="300" value="${esc(f.why || '')}" autocomplete="off" placeholder="${f.kind === 'stock_receive' ? 'For example: Tuesday’s delivery' : f.kind === 'transfer' ? 'For example: Nadi is running low' : 'For example: Counted the shelf'}"></label>
+        ${f.error ? `<p class="cc-err" role="alert">${esc(f.error)}</p>` : ''}
+        <div class="cc-frow">${btn('Cancel', 'data-cc-act="stock-close"', 's')}<span class="cc-grow"></span><button class="cc-btn">Send to the shop</button></div></form>`;
+  }
+  function productForm(sh, state) {
+    const f = state.productEdit; const { items } = stockMatrix(sh); const it = items.find((x) => x.sku && x.sku === f.sku) || null;
+    const at = it ? Object.values(it.at)[0] || {} : {}; const v = { name: it ? it.name : '', price: at.price, category: it ? it.category : '', reorder: at.reorder, ...(f.values || {}) };
+    return `<button type="button" class="cc-crumb" data-cc-act="stock-close">${ic('back')} Stock</button>
+      <form class="cc-panel cc-form cc-sh-form cc-sh-edit" data-cc-form="product" data-sku="${esc(it ? it.sku : '')}" novalidate><h2 class="cc-pt"><span>${it ? `Change ${esc(it.name)}` : 'Add a product'}</span><small>At every shop. Each shop’s PC takes it the next time it’s online.</small></h2>
+        <div class="cc-g2 tight"><label class="cc-f"><span>SKU</span><input name="sku" maxlength="64" value="${esc(it ? it.sku : (v.sku || ''))}"${it ? ' readonly' : ''} autocomplete="off" spellcheck="false"></label>
+          <label class="cc-f"><span>Name</span><input name="name" maxlength="120" value="${esc(v.name || '')}" autocomplete="off"></label></div>
+        <div class="cc-g2 tight"><label class="cc-f"><span>Price <small>(as the till sells it)</small></span><input name="price" inputmode="decimal" value="${esc(amt(v.price))}" autocomplete="off"></label>
+          <label class="cc-f"><span>Category</span><input name="category" maxlength="40" value="${esc(v.category || '')}" autocomplete="off"></label></div>
+        <div class="cc-g2 tight"><label class="cc-f"><span>Reorder when down to</span><input name="reorder" inputmode="decimal" value="${esc(v.reorder == null ? '' : v.reorder)}" autocomplete="off"></label>
+          ${it ? `<label class="cc-check"><input type="checkbox" name="off"${v.off ? ' checked' : ''}><span>Take it off sale</span></label>` : '<span></span>'}</div>
+        <label class="cc-f"><span>Why <small>(kept with the change: who, when and why)</small></span><input name="why" maxlength="300" value="${esc(v.why || '')}" autocomplete="off" placeholder="For example: New price list"></label>
+        ${f.error ? `<p class="cc-err" role="alert">${esc(f.error)}</p>` : ''}
+        <div class="cc-frow">${btn('Cancel', 'data-cc-act="stock-close"', 's')}<span class="cc-grow"></span><button class="cc-btn">Send to every shop</button></div></form>`;
+  }
+  /** What a stock or product form asks for, for shop_change_add: { kind, site, payload, why } (error: what to put right). */
+  function stockChangeOf(f, sh) {
+    const d = (k) => f.get(k); const why = String(d('why') || '').trim(); const kind = f.kind;
+    if (kind === 'product') {
+      const { items } = stockMatrix(sh); const it = items.find((x) => x.sku && x.sku === f.sku); const at = it ? Object.values(it.at)[0] || {} : {};
+      const sku = String(d('sku') || '').trim(); const name = String(d('name') || '').trim(); const price = cents(d('price')); const cat = String(d('category') || '').trim();
+      const ro = String(d('reorder') || '').trim() === '' ? null : Number(d('reorder'));
+      if (!sku) return { error: 'Type the product’s SKU.' };
+      if (!it && (!name || price == null)) return { error: 'A new product needs a name and a price.' };
+      if (ro != null && !(ro >= 0)) return { error: 'The reorder level is a number, 0 or more.' };
+      const payload = { sku }; if (!it) payload.new = true;
+      if (name && (!it || name !== it.name)) payload.name = name;
+      if (price != null && (!it || price !== at.price)) payload.price = price;
+      if (!it ? cat : cat !== (it.category || '')) payload.category = cat;
+      if (ro != null && (!it || ro !== at.reorder)) payload.reorder = ro;
+      if (it && d('off')) payload.active = false;
+      if (Object.keys(payload).length < 2) return { error: 'Nothing has changed.' };
+      if (why.length < 3) return { error: 'Say why, in a few words. It goes in the record.' };
+      return { kind, site: null, payload, why };
+    }
+    const { items } = stockMatrix(sh); const lines = [];
+    for (const r of f.rows) {
+      if (!r.key && (r.qty == null || r.qty === '')) continue;
+      const it = items.find((x) => x.key === r.key); if (!it) return { error: 'Choose a product on each line.' };
+      const qty = Number(r.qty); if (r.qty === '' || r.qty == null || !Number.isFinite(qty)) return { error: `${it.name}: type a quantity.` };
+      if ((kind !== 'stock_adjust' || (r.mode || 'set') === 'set') && qty < 0) return { error: `${it.name}: the quantity can’t be below 0.` };
+      if (kind !== 'stock_adjust' && qty === 0) return { error: `${it.name}: type how many.` };
+      lines.push({ key: it.key, sku: it.sku, name: it.name, qty, ...(kind === 'stock_adjust' ? { mode: r.mode || 'set' } : {}), ...(kind === 'stock_receive' && r.cost != null ? { cost: r.cost } : {}),
+        ...(kind === 'transfer' && it.at[f.site] && it.at[f.site].cost != null ? { cost: it.at[f.site].cost } : {}) });
+    }
+    if (!lines.length) return { error: 'Add at least one product.' };
+    if (kind === 'stock_receive' && !String(d('supplier') || '').trim()) return { error: 'Type the supplier’s name.' };
+    if (kind === 'transfer' && !d('to_site')) return { error: 'Choose the shop it goes to.' };
+    if (why.length < 3) return { error: 'Say why, in a few words. It goes in the record.' };
+    const payload = { lines, ...(kind === 'stock_receive' ? { supplier: String(d('supplier')).trim(), reference: String(d('reference') || '').trim() || undefined } : {}), ...(kind === 'transfer' ? { to_site: d('to_site') } : {}) };
+    return { kind, site: f.site, payload, why };
+  }
+  function changeLine(c, names) {
+    const p = c.payload || {}; const shop = names[c.site_id] || '';
+    if (c.kind === 'product') return [p.new ? `New: ${p.name} (${p.sku})` : p.sku, p.price != null ? `price ${dollars(p.price)}` : '', p.name && !p.new ? `name ${p.name}` : '', p.category != null && !p.new ? `category ${p.category || 'none'}` : '',
+      p.reorder != null ? `reorder at ${qtyTxt(p.reorder)}` : '', p.active === false ? 'taken off sale' : ''].filter(Boolean).join(' · ');
+    const ls = (p.lines || []).map((l) => `${c.kind === 'stock_adjust' ? (l.mode === 'add' ? `${l.qty > 0 ? '+' : ''}${qtyTxt(l.qty)}` : `= ${qtyTxt(l.qty)}`) : qtyTxt(l.qty)} ${l.name || l.sku}`).join(', ');
+    return `${shop ? `${shop}: ` : ''}${c.kind === 'stock_receive' ? `from ${p.supplier}${p.reference ? ` (${p.reference})` : ''}: ` : c.kind === 'transfer_out' ? `to ${p.other_name}: ` : c.kind === 'transfer_in' ? `from ${p.other_name}: ` : ''}${ls}`;
+  }
+  const CH_STATUS = { waiting: ['Waiting for the shop’s PC', 'warn'], started: ['Being done', 'warn'], done: ['Done', 'ok'], failed: ['Not done', 'bad'], cancelled: ['Cancelled', ''] };
+  function shopsChanges(sh, model, ctx, state) {
+    const ch = model.shopChanges; const can = canChangeStock(sh, model, ctx);
+    const names = Object.fromEntries((sh.sites || []).map((s) => [s.id, s.name]));
+    const head = shopsHead(sh, ctx, state, 'Every stock and product change made online: who, when, why, and what each shop’s PC did. Kept for good; never edited.', can ? btn(`${ic('plus')} Change stock`, 'data-cc-go="shops:stock"', 's') : '');
+    if (!ch) return { head, html: `<div class="cc-panel">${empty('The record isn’t ready yet', 'Riyeser’s server needs its next update first.')}</div>` };
+    const list = ch.changes || [];
+    const row = (c) => { const [w, tone] = CH_STATUS[c.status] || [c.status, '']; const canCancel = can && c.status === 'waiting';
+      return `<tr><td>${esc(day(c.made_at))}<small class="cc-meta cc-sh-sku">${esc(new Date(c.made_at).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }))}</small></td>
+        <td><b>${esc(CHANGE_WORDS[c.kind] || c.kind)}</b><small class="cc-meta cc-sh-sku">${esc(changeLine(c, names))}</small></td><td class="cc-hide-s">${esc(c.made_by || '—')}</td><td>${esc(c.why || '')}</td>
+        <td>${pill(c.kind === 'product' && c.status === 'waiting' && c.pcs ? `${c.pcs_done || 0} of ${c.pcs} PCs` : w, tone)}${c.result ? `<small class="cc-meta cc-sh-sku">${esc(c.result)}</small>` : ''}${c.cancel_why ? `<small class="cc-meta cc-sh-sku">${esc(c.cancel_why)}</small>` : ''}
+          ${canCancel ? (state.cancelChange === String(c.id) ? `<form class="cc-frow" data-cc-form="cancelchange" data-id="${esc(c.id)}"><input name="why" maxlength="300" placeholder="Why cancel?" aria-label="Why cancel this change" autocomplete="off">${btn('Keep it', 'data-cc-act="change-cancel" data-id=""', 's sm')}<button class="cc-btn sm">Cancel it</button></form>`
+            : btn('Cancel…', `data-cc-act="change-cancel" data-id="${esc(c.id)}"`, 's sm')) : ''}</td></tr>`; };
+    return { head, html: `${state.changeSaid ? note(esc(state.changeSaid), 'check') : ''}<div class="cc-panel cc-tblwrap"><table class="cc-tbl"><thead><tr><th>When</th><th>What</th><th class="cc-hide-s">By</th><th>Why</th><th>What happened</th></tr></thead><tbody>
+      ${list.map(row).join('') || `<tr><td colspan="5">${empty('No changes yet', can ? 'Adjust stock, record a delivery, move stock or change a product under Stock.' : 'The owner or an admin makes them under Stock.')}</td></tr>`}</tbody></table></div>
+      ${note('A shop’s change is done once, by one of its PCs, when it’s online; a move arrives only after it has left the other shop. A product change goes to every PC that was linked when it was made. The online change wins.')}` };
   }
   const TZS = ['Australia/Sydney', 'Australia/Melbourne', 'Australia/Brisbane', 'Australia/Adelaide', 'Australia/Darwin', 'Australia/Perth', 'Australia/Hobart', 'Pacific/Auckland', 'Pacific/Fiji', 'Pacific/Apia', 'Pacific/Tongatapu', 'Pacific/Efate', 'Pacific/Port_Moresby', 'Pacific/Guadalcanal', 'Pacific/Honolulu', 'Asia/Singapore', 'Europe/London', 'America/New_York', 'America/Los_Angeles', 'UTC'];
   const KIND_WORDS = { shop: 'Shop', warehouse: 'Warehouse', head_office: 'Head office' };
@@ -1491,12 +1604,20 @@
   }
 
   /** Demo mode's Shops and Access changes, on the made-up data in memory (both hosts use it). d: { shops, accessControl, pcs }. */
-  const DEMO_SHOP_ACTS = ['shopsAck', 'siteSave', 'groupSave', 'pcJoin', 'pcLeave', 'accessRoleSave', 'accessPersonSave', 'linkCodeNew', 'linkDecide', 'linkSettingsSave',
+  const DEMO_SHOP_ACTS = ['shopsAck', 'siteSave', 'groupSave', 'pcJoin', 'pcLeave', 'accessRoleSave', 'accessPersonSave', 'linkCodeNew', 'linkDecide', 'linkSettingsSave', 'shopChange', 'shopChangeCancel',
     'linkInviteNew', 'linkInviteEmail', 'linkInviteCancel'];
   function demoShopsAct(d, name, args = {}, { me = '', now = Date.now() } = {}) {
     if (name === 'shopsAck') { d.shops.acks.push({ key: String(args.key || ''), at: new Date(now).toISOString() }); return true; }
     const why = () => { if (String(args.why || '').trim().length < 3) throw new Error('Say why, in a few words. It goes in the history.'); return String(args.why).trim(); };
     const hist = (what, target, after) => d.accessControl.history.unshift({ id: Date.now(), at: new Date(now).toISOString(), actor: me, target, what, why: why(), after });
+    // stock and products from online in the demo: the record grows; the made-up shops' PCs "do" a change at once
+    if (name === 'shopChange') { const w = why(); const ch = (d.shops.changes = d.shops.changes || []); const who = ((d.accessControl.people || []).find((p) => p.user_id === me) || {}).name || 'Sam Carter';
+      const at = new Date(now).toISOString(); const nm = (id) => ((d.shops.sites || []).find((x) => x.id === id) || {}).name || '';
+      const add = (kind, site, payload) => { const c = { id: (ch[0] ? ch[0].id : 100) + 1, kind, site_id: site, payload, why: w, made_by: who, made_at: at, status: 'waiting', pcs: kind === 'product' ? (d.shops.devices || []).filter((x) => !x.retired).length : null, pcs_done: 0 }; ch.unshift(c); return c.id; };
+      if (args.kind === 'transfer') { const { to_site: to, ...rest } = args.payload; return { ids: [add('transfer_out', args.site, { ...rest, other_site: to, other_name: nm(to) }), add('transfer_in', to, { ...rest, other_site: args.site, other_name: nm(args.site) })] }; }
+      return { ids: [add(args.kind, args.kind === 'product' ? null : args.site, args.payload)] }; }
+    if (name === 'shopChangeCancel') { why(); const c = (d.shops.changes || []).find((x) => x.id === args.id); if (!c || c.status !== 'waiting') throw new Error('A PC has already started on that change, so it can’t be cancelled.');
+      Object.assign(c, { status: 'cancelled', cancel_why: args.why }); return true; }
     if (name === 'siteSave') { hist(args.id ? 'shop.change' : 'shop.add', null, { name: args.name });
       const s = args.id ? d.shops.sites.find((x) => x.id === args.id) : null; const v = { code: String(args.code || '').toUpperCase(), name: String(args.name || ''), kind: args.kind || 'shop', timezone: args.timezone || null, day_end: args.dayEnd === 'till_close' ? 'till_close' : 'midnight', company_name: args.companyName || null };
       if (d.shops.sites.some((x) => x.code === v.code && x.id !== args.id)) throw new Error(`Another shop already has the code ${v.code}.`);
@@ -1581,7 +1702,7 @@
     const reorder = { cb: [0, 24, 24, 12], sun: [0, 12, 10, 8], wat: [0, 60, 80, 40], kava: [0, 10, 10, 0], sulu: [0, 8, 6, 4], towel: [0, 10, 6, 6], pillow: [0, 6, 12, 0] };
     const order = ['s-wh', 's-suva', 's-nadi', 's-kiosk'];
     for (const it of items) order.forEach((site, i) => { const q = qty[it[0]][i]; if (q == null) return;
-      stockRows.push({ site_id: site, key: it[0], sku: it[1], name: it[2], category: it[3], qty: q, reorder: reorder[it[0]][i], cost: it[5], as_of: t(40) }); });
+      stockRows.push({ site_id: site, key: it[0], sku: it[1], name: it[2], category: it[3], qty: q, reorder: reorder[it[0]][i], cost: it[5], price: it[4], as_of: t(40) }); });
     const devices = [['p-s1', 'SUVA-TILL-1', 's-suva', 'till', 2], ['p-s2', 'SUVA-TILL-2', 's-suva', 'till', 3], ['p-so', 'SUVA-OFFICE', 's-suva', 'shop_office', 9], ['p-n1', 'NADI-TILL-1', 's-nadi', 'till', 1],
       ['p-k1', 'KIOSK-TILL-1', 's-kiosk', 'till', 60 * 3 + 10], ['p-w1', 'WH-PC', 's-wh', 'shop_office', 25], ['d1', 'HQ-FRONT-01', 's-hq', 'head_office', 4]]
       .map(([id, name, site, role, ago_], i) => ({ device_id: id, name, site_id: site, role, last_push_at: t(ago_), last_seq: 1000 + i * 137, retired: false, last_seen: t(ago_), version: '2.13.0', received: 1000 + i * 137, gaps: 0,
@@ -1611,7 +1732,7 @@
           created_at: t(70), expires_at: new Date(now + 864e5 - 70 * 6e4).toISOString(), status: 'used' },
         { id: 'inv-2', site_id: 's-suva', site_name: (sites.find((s) => s.id === 's-suva') || {}).name, hint: 'K8RW', made_name: 'Sam Carter', by_hq: false, emailed_to: null,
           created_at: t(20), expires_at: new Date(now + 864e5 - 20 * 6e4).toISOString(), status: 'waiting' }] };
-    return { shops: { today, sites, devices, days, events, eventsFrom: addDays(today, -34), stock: stockRows, acks: [], costs: true, group: { structure: 'one_company', pricing: 'undecided' },
+    return { shops: { today, sites, devices, days, events, eventsFrom: addDays(today, -34), stock: stockRows, acks: [], changes: [], costs: true, group: { structure: 'one_company', pricing: 'undecided' },
       me: { role: 'owner', perms: ROLE_DEFAULTS.owner, all_shops: true, manage: true } }, accessControl, link };
   }
   // ---------------------------------------------------------------- one page
@@ -1633,7 +1754,7 @@
    */
   function create(root, host) {
     const state = { sec: 'overview', tab: '', q: '', branch: '', role: '', person: '', pc: '', billForm: null, billWait: null, more: false, adding: null,
-      shop: '', day: '', viewAs: '', rfrom: '', rto: '', rsite: '', rby: '', siteEdit: '', siteForm: null, accessPerson: '', accessForm: null, invEdit: '', invForm: null, tsForm: null, linkDlg: null, linkRules: null };
+      shop: '', day: '', viewAs: '', rfrom: '', rto: '', rsite: '', rby: '', siteEdit: '', siteForm: null, accessPerson: '', accessForm: null, invEdit: '', invForm: null, tsForm: null, linkDlg: null, linkRules: null, stockForm: null, productEdit: null, cancelChange: '', changeSaid: '' };
     const $ = (s) => root.querySelector(s);
     function draw({ focus = false, keep = false } = {}) {
       if (host.beforeRender) host.beforeRender(state);
@@ -1655,7 +1776,7 @@
     }
     function open(target, tab) {
       const [sec, t] = resolve(tab ? `${target}:${tab}` : target);
-      Object.assign(state, { sec, tab: t, q: '', branch: '', role: '', person: '', pc: '', more: false, adding: null, shop: '', siteEdit: '', siteForm: null, accessPerson: '', accessForm: null, invEdit: '', invForm: null, tsForm: null, linkDlg: null, linkRules: null }); if (sec !== 'billing') state.billForm = null;
+      Object.assign(state, { sec, tab: t, q: '', branch: '', role: '', person: '', pc: '', more: false, adding: null, shop: '', siteEdit: '', siteForm: null, accessPerson: '', accessForm: null, invEdit: '', invForm: null, tsForm: null, linkDlg: null, linkRules: null, stockForm: null, productEdit: null, cancelChange: '', changeSaid: '' }); if (sec !== 'billing') state.billForm = null;
       draw({ focus: true });
     }
     root.addEventListener('click', (e) => {
@@ -1665,7 +1786,7 @@
       if ((x = el('[data-cc-more]'))) { state.more = !state.more; draw({ focus: true }); return; }
       if ((x = el('[data-cc-go]'))) { open(x.dataset.ccGo); return; }
       if ((x = el('[data-cc-shop]'))) { state.shop = x.dataset.ccShop; draw({ focus: true }); return; }
-      if ((x = el('[data-cc-tab]'))) { Object.assign(state, { tab: x.dataset.ccTab, q: '', person: '', pc: '', adding: null, shop: '', siteEdit: '', siteForm: null, accessPerson: '', accessForm: null, invEdit: '', invForm: null, tsForm: null, linkDlg: null, linkRules: null }); draw(); const again = root.querySelector(`[data-cc-tab="${state.tab}"]`); if (again) again.focus(); return; }
+      if ((x = el('[data-cc-tab]'))) { Object.assign(state, { tab: x.dataset.ccTab, q: '', person: '', pc: '', adding: null, shop: '', siteEdit: '', siteForm: null, accessPerson: '', accessForm: null, invEdit: '', invForm: null, tsForm: null, linkDlg: null, linkRules: null, stockForm: null, productEdit: null, cancelChange: '', changeSaid: '' }); draw(); const again = root.querySelector(`[data-cc-tab="${state.tab}"]`); if (again) again.focus(); return; }
       if ((x = el('[data-cc-person]'))) { state.person = x.dataset.ccPerson; draw({ focus: true }); return; }
       if ((x = el('[data-cc-pc]'))) { state.pc = x.dataset.ccPc; draw({ keep: true }); const again = root.querySelector('[data-cc-pc][aria-expanded="true"]'); if (again) again.focus(); return; }
       if ((x = el('[data-cc-act]'))) { host.act(x.dataset.ccAct, { ...x.dataset }, x, null); }
@@ -1678,6 +1799,7 @@
     });
     root.addEventListener('change', (e) => {
       const f = e.target.closest('[data-cc-filter]'); if (f && (f.tagName === 'SELECT' || f.type === 'date')) { state[f.dataset.ccFilter] = f.value; draw({ keep: true }); return; }
+      const sk = e.target.closest('[data-cc-form="stock"]'); if (sk && state.stockForm) { keepStock(state, sk); if (e.target.name === 'site' || /^[pm]_/.test(e.target.name || '')) draw({ keep: true }); return; }
       const lr = e.target.closest('[data-cc-form="linkrules"]'); if (lr && e.target.name === 'pw_on') { state.linkRules = { on: e.target.checked, dirty: true }; draw({ keep: true }); return; }
       const ld = e.target.closest('[data-cc-form="linkdecline"]'); if (ld && e.target.name === 'why' && state.linkDlg) { state.linkDlg = { ...state.linkDlg, why: e.target.value, error: '' }; draw({ keep: true }); return; }
       const tf = e.target.closest('[data-cc-form="twostep"]'); if (tf) { state.tsForm = { ...(state.tsForm || {}), ...readTwoStep(tf) }; if (e.target.name !== 'why') draw({ keep: true }); return; }   // the reason box: no redraw (its change fires as Save is pressed)
@@ -1705,6 +1827,13 @@
         e.preventDefault(); items[(i + (e.key === 'ArrowRight' ? 1 : -1) + items.length) % items.length].focus(); }
     });
     return { state, draw, open };
+  }
+  /** The stock form's rows as typed, kept in the state so redrawing (another line, another shop) loses nothing. */
+  function keepStock(state, form) {
+    const d = new FormData(form); const f = state.stockForm; const n = (f.rows || [{}]).length; const rows = [];
+    for (let i = 0; i < n; i++) rows.push({ key: String(d.get(`p_${i}`) || ''), mode: String(d.get(`m_${i}`) || 'set'), qty: d.get(`q_${i}`) == null ? '' : String(d.get(`q_${i}`)).trim(), cost: d.get(`c_${i}`) == null || String(d.get(`c_${i}`)).trim() === '' ? null : cents(d.get(`c_${i}`)) });
+    const site = String(d.get('site') || f.site || '');
+    Object.assign(f, { rows: site !== f.site && f.site ? [{}] : rows, site, to: String(d.get('to_site') || f.to || ''), supplier: String(d.get('supplier') || ''), reference: String(d.get('reference') || ''), why: String(d.get('why') || ''), error: '' });
   }
   /** What a form holds, for the host: the person / join request forms, and the billing form. */
   function readForm(f) {
@@ -1932,6 +2061,28 @@
           }
           return; }
         if (name === 'pclink-cancel') { clearInterval(st.pcLinkTimer); st.pcLink = await h.api.pcLinkCancel({}); cc.draw({ keep: true }); return; }
+        // stock and products from online (11 Dec 2026): the owner or an admin; the server checks again and keeps the record
+        if (name === 'stock-form') { Object.assign(st, { stockForm: { kind: data.kind, rows: [{}] }, productEdit: null, changeSaid: '' }); cc.draw({ focus: true }); return; }
+        if (name === 'product-edit') { Object.assign(st, { productEdit: { sku: data.sku || '' }, stockForm: null, changeSaid: '' }); cc.draw({ focus: true }); return; }
+        if (name === 'stock-close') { Object.assign(st, { stockForm: null, productEdit: null }); cc.draw({ focus: true }); return; }
+        if (name === 'stock-row-add' || name === 'stock-row-del') { const f = el && el.closest('form'); if (!f || !st.stockForm) return; keepStock(st, f);
+          if (name === 'stock-row-add') st.stockForm.rows.push({}); else st.stockForm.rows.splice(Number(data.i) || 0, 1);
+          cc.draw({ keep: true }); return; }
+        if (name === 'stock-save' || name === 'product-save') {
+          const sh = (h.model() || {}).shops || {}; const fd = new FormData(form); const isP = name === 'product-save';
+          if (!isP) keepStock(st, form);
+          const box = isP ? st.productEdit : st.stockForm;
+          if (isP) box.values = { name: fd.get('name'), price: cents(fd.get('price')), category: fd.get('category'), reorder: fd.get('reorder') === '' ? null : fd.get('reorder'), off: !!fd.get('off'), why: fd.get('why'), sku: fd.get('sku') };
+          const c = stockChangeOf({ get: (k) => fd.get(k), kind: isP ? 'product' : box.kind, sku: form.dataset.sku || '', rows: isP ? [] : box.rows, site: isP ? null : box.site }, sh);
+          if (c.error) { box.error = c.error; cc.draw({ keep: true }); return; }
+          try { await h.api.shopChange(c); } catch (e) { box.error = (e && e.message) || 'Couldn’t send it. Try again.'; cc.draw({ keep: true }); return; }
+          const shop = ((sh.sites || []).find((x) => x.id === c.site) || {}).name;
+          Object.assign(st, { stockForm: null, productEdit: null, tab: 'changes', changeSaid: isP ? 'Sent to every shop. Each PC takes it the next time it’s online.' : `Sent to ${shop || 'the shop'}. Its PC does it the next time it’s online.` });
+          await done(); return; }
+        if (name === 'change-cancel') { st.cancelChange = data.id || ''; cc.draw({ keep: true }); return; }
+        if (name === 'cancelchange-save') { const why = String(new FormData(form).get('why') || '').trim(); if (why.length < 3) { h.toast('Say why, in a few words. It goes in the record.'); return; }
+          try { await h.api.shopChangeCancel({ id: Number(form.dataset.id), why }); } catch (e) { say(e); return; }
+          Object.assign(st, { cancelChange: '', changeSaid: 'Cancelled. The shop’s PC won’t do it.' }); await done(); return; }
         if (name === 'site-edit') { st.siteEdit = data.id || 'new'; st.siteForm = null; cc.draw({ focus: true }); return; }
         if (name === 'site-close') { st.siteEdit = ''; st.siteForm = null; cc.draw({ focus: true }); return; }
         if (name === 'site-save') { const f = readForm(form); const codeEl = form.querySelector('[name="code"]');
@@ -2098,6 +2249,6 @@
 
   return { SECTIONS, OLD_ADMIN_MAP, PLANNED, JOBS, MODS, FREE, PERSON_PROGS, AREAS, PRESETS, JOB_PRESET, presetOf, AUDIT, esc, resolve, viewMode, sections, tabsOf, needConnection, needsYou, badges, perProgram, auditLine,
     navHtml, barHtml, render, create, actions, readForm, planFrom, sample, sampleSeats, progName, jobName, firstTab, ago, day, money,
-    PERMS, ROLES, ROLE_DEFAULTS, REPORT_BY, DEMO_SHOP_ACTS, demoShopsAct, LINK_DECLINE, linkKind, qrSvg, whenLine, suggestCode, siteErrors, taxWord, shopReport, reportCsv, shopNeeds, shopsAs, dayFigures, stockMatrix, moveIdeas, sampleShops,
+    PERMS, ROLES, ROLE_DEFAULTS, REPORT_BY, DEMO_SHOP_ACTS, stockChangeOf, changeLine, CHANGE_WORDS, demoShopsAct, LINK_DECLINE, linkKind, qrSvg, whenLine, suggestCode, siteErrors, taxWord, shopReport, reportCsv, shopNeeds, shopsAs, dayFigures, stockMatrix, moveIdeas, sampleShops,
   };
 });

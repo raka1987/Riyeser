@@ -15070,6 +15070,7 @@ create table if not exists public.stock_now (
   as_of timestamptz not null default now(),
   primary key (site_id, item_key)
 );
+alter table public.stock_now add column if not exists price bigint;   -- the till's selling price (stock and products from online, 11 Dec 2026)
 -- "Needs you" lines someone has looked at (view and acknowledge only in step A)
 create table if not exists public.shop_acks (
   workspace_id uuid not null references public.workspaces(id) on delete cascade,
@@ -15225,9 +15226,9 @@ begin
       'at', p ->> 'closed_at')), updated_at = now() where x.site_id = new.site_id and x.business_date = d;
   elsif new.kind = 'stock_snapshot' then
     delete from stock_now where site_id = new.site_id;
-    insert into stock_now (workspace_id, site_id, item_key, sku, name, category, qty, reorder, cost, as_of)
+    insert into stock_now (workspace_id, site_id, item_key, sku, name, category, qty, reorder, cost, price, as_of)
       select new.workspace_id, new.site_id, left(coalesce(i ->> 'item_uid', i ->> 'sku'), 80), left(i ->> 'sku', 64), left(i ->> 'name', 120), left(i ->> 'cat', 60),
-        coalesce((i ->> 'qty')::numeric, 0), (i ->> 'reorder')::numeric, (i ->> 'cost')::bigint, now()
+        coalesce((i ->> 'qty')::numeric, 0), (i ->> 'reorder')::numeric, (i ->> 'cost')::bigint, (i ->> 'price')::bigint, now()
       from jsonb_array_elements(coalesce(p -> 'items', '[]'::jsonb)) i where coalesce(i ->> 'item_uid', i ->> 'sku') is not null
       on conflict (site_id, item_key) do nothing;
   end if;
@@ -15538,7 +15539,7 @@ begin
   if not ms_perm(ws, 'reports') then return '[]'::jsonb; end if;
   costs := ms_perm(ws, 'costs');
   return (select coalesce(jsonb_agg(jsonb_build_object('site_id', s.site_id, 'key', s.item_key, 'sku', s.sku, 'name', s.name, 'category', s.category, 'qty', s.qty,
-      'reorder', s.reorder, 'cost', case when costs then s.cost end, 'as_of', s.as_of) order by s.name), '[]')
+      'reorder', s.reorder, 'cost', case when costs then s.cost end, 'price', s.price, 'as_of', s.as_of) order by s.name), '[]')
     from stock_now s where s.workspace_id = ws and ms_can_see_site(ws, s.site_id));
 end $$;
 create or replace function public.shops_ack(ws uuid, key text) returns void
@@ -17256,3 +17257,258 @@ begin
                            'paid_until', m.paid_until, 'days_left', left_days);
 end $$;
 revoke all on function public.module_state(uuid, text) from public, anon, authenticated;
+
+-- ================================================================ Stock and products from online (owner, 11 Dec 2026)
+-- "This also allows admin to control stock and inventory from backend ... only if they are admin, and we keep a record
+-- somewhere when changes or entries are done." The owner or an admin, in the Control centre (Shops), adjusts a shop's
+-- stock, records a delivery, moves stock between shops, or changes products and prices. Each change is a row here,
+-- with who made it, when and why, and is never deleted: it is the record. The shop's PC collects its changes through
+-- its own door (sync_pull, the PC's token, like sync_push), applies them to its company file once and says how it went
+-- (sync_pull_ack). The online change wins (owner): a till that was offline takes it when it is back.
+--   * a shop's stock change (adjust, delivery, moving out or in) is done once, by one PC of that shop;
+--   * a product change (name, price, category, reorder level, on or off; or a new product) goes to every PC of the
+--     business that was joined when it was made, and each applies it to its own file;
+--   * moving stock is two rows (out at one shop, in at the other) with one transfer id; the "in" only goes once the
+--     "out" was done, and is marked not done if the out failed.
+-- Safe to re-run. Nothing here changes any price, plan or payment setting of Riyeser itself.
+create table if not exists public.shop_changes (
+  id bigint generated always as identity primary key,
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  site_id uuid references public.sites(id) on delete cascade,             -- null: every shop (product changes)
+  kind text not null check (kind in ('stock_adjust', 'stock_receive', 'transfer_out', 'transfer_in', 'product')),
+  payload jsonb not null check (jsonb_typeof(payload) = 'object' and length(payload::text) <= 65536),
+  why text not null check (length(why) between 3 and 300),
+  made_by uuid references auth.users(id) on delete set null,
+  made_by_name text check (length(made_by_name) <= 120),
+  made_at timestamptz not null default now(),
+  transfer_id uuid,
+  claimed_by uuid, claimed_at timestamptz,                                -- a shop's change: the PC doing it
+  done_at timestamptz, done_by uuid, ok boolean, result text check (length(result) <= 500),
+  cancelled_at timestamptz, cancelled_by uuid, cancel_why text check (length(cancel_why) <= 300)
+);
+create index if not exists shop_changes_ws on public.shop_changes (workspace_id, made_at desc);
+create index if not exists shop_changes_site_open on public.shop_changes (site_id, id) where done_at is null and cancelled_at is null;
+create table if not exists public.shop_change_done (                     -- product changes: each PC's answer
+  change_id bigint not null references public.shop_changes(id) on delete cascade,
+  device_id uuid not null,
+  at timestamptz not null default now(),
+  ok boolean not null,
+  result text check (length(result) <= 500),
+  primary key (change_id, device_id)
+);
+alter table public.shop_changes enable row level security;
+alter table public.shop_change_done enable row level security;
+revoke all on public.shop_changes, public.shop_change_done from public, anon, authenticated;
+
+-- the record: what was asked, by whom, when and why never changes; only how it went is filled in, once
+create or replace function public.shop_changes_guard() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'DELETE' then
+    if current_setting('riyeser.removing', true) = 'on' or not exists (select 1 from workspaces w where w.id = old.workspace_id) then return old; end if;
+    raise exception 'This is a record of what happened and is never deleted.';
+  end if;
+  if (new.workspace_id, new.site_id, new.kind, new.payload, new.why, new.made_by, new.made_by_name, new.made_at, new.transfer_id)
+     is distinct from (old.workspace_id, old.site_id, old.kind, old.payload, old.why, old.made_by, old.made_by_name, old.made_at, old.transfer_id) then
+    raise exception 'A change made online is never edited. Make a new one instead.';
+  end if;
+  if old.done_at is not null and (new.done_at, new.ok, new.result, new.done_by) is distinct from (old.done_at, old.ok, old.result, old.done_by) then
+    raise exception 'That change is already done.';
+  end if;
+  if old.cancelled_at is not null and new.cancelled_at is distinct from old.cancelled_at then raise exception 'That change is already cancelled.'; end if;
+  return new;
+end $$;
+drop trigger if exists shop_changes_guard on public.shop_changes;
+create trigger shop_changes_guard before update or delete on public.shop_changes for each row execute function public.shop_changes_guard();
+revoke all on function public.shop_changes_guard() from public, anon, authenticated;
+
+-- one line of a stock change, checked: {key, sku, name, qty[, mode][, cost]}
+create or replace function public.sc_lines(p jsonb, need_mode boolean, positive boolean) returns jsonb
+  language plpgsql immutable set search_path = public as $$
+declare l jsonb; out_ jsonb := '[]'::jsonb; q numeric; m text; c bigint;
+begin
+  if jsonb_typeof(p -> 'lines') <> 'array' or jsonb_array_length(p -> 'lines') not between 1 and 200 then
+    raise exception 'Add at least one product (200 at most).'; end if;
+  for l in select * from jsonb_array_elements(p -> 'lines') loop
+    if coalesce(l ->> 'key', l ->> 'sku', '') = '' or length(coalesce(l ->> 'key', '')) > 80 or length(coalesce(l ->> 'sku', '')) > 64 then
+      raise exception 'Each line needs a product.'; end if;
+    begin q := (l ->> 'qty')::numeric; exception when others then q := null; end;
+    if q is null or abs(q) > 1000000 then raise exception '%: type a quantity.', coalesce(l ->> 'name', l ->> 'sku'); end if;
+    m := case when need_mode then coalesce(l ->> 'mode', 'set') else null end;
+    if need_mode and m not in ('set', 'add') then raise exception 'Choose set to or add.'; end if;
+    if (positive or m = 'set') and q < 0 then raise exception '%: the quantity can''t be below 0.', coalesce(l ->> 'name', l ->> 'sku'); end if;
+    if positive and q = 0 then raise exception '%: type how many.', coalesce(l ->> 'name', l ->> 'sku'); end if;
+    begin c := (l ->> 'cost')::bigint; exception when others then raise exception '%: the cost isn''t a number.', coalesce(l ->> 'name', l ->> 'sku'); end;
+    if c is not null and (c < 0 or c > 100000000) then raise exception '%: check the cost.', coalesce(l ->> 'name', l ->> 'sku'); end if;
+    out_ := out_ || jsonb_strip_nulls(jsonb_build_object('key', left(l ->> 'key', 80), 'sku', left(l ->> 'sku', 64), 'name', left(l ->> 'name', 120),
+      'qty', q, 'mode', m, 'cost', c));
+  end loop;
+  return out_;
+end $$;
+revoke all on function public.sc_lines(jsonb, boolean, boolean) from public, anon, authenticated;
+
+-- make a change (the owner or an admin): 'stock_adjust', 'stock_receive', 'transfer' (site = from, payload.to_site),
+-- or 'product' (every shop; site is ignored). A reason every time. Returns {ids, transfer_id}.
+create or replace function public.shop_change_add(ws uuid, site uuid, kind text, payload jsonb, why text) returns jsonb
+  language plpgsql security definer set search_path = public as $$
+declare st sites; st2 sites; p jsonb := coalesce(payload, '{}'::jsonb); clean jsonb; nm text; tid uuid; ids bigint[] := '{}'; i bigint; pr bigint; ro numeric;
+begin
+  if not is_admin(ws) then raise exception 'Only the owner or an admin can change stock and products online.'; end if;
+  why := trim(coalesce(why, ''));
+  if length(why) < 3 then raise exception 'Say why, in a few words. It goes in the record.'; end if;
+  if jsonb_typeof(p) <> 'object' or length(p::text) > 65536 then raise exception 'Too big (64 KB at most).'; end if;
+  nm := (select display_name from members m where m.workspace_id = ws and m.user_id = auth.uid());
+  if kind in ('stock_adjust', 'stock_receive', 'transfer') then
+    select * into st from sites s where s.id = site and s.workspace_id = ws and s.active and s.kind in ('shop', 'warehouse');
+    if st.id is null then raise exception 'Choose one of the business''s shops.'; end if;
+  end if;
+  if kind = 'stock_adjust' then
+    clean := jsonb_build_object('lines', sc_lines(p, true, false));
+  elsif kind = 'stock_receive' then
+    if length(trim(coalesce(p ->> 'supplier', ''))) not between 1 and 120 then raise exception 'Type the supplier''s name.'; end if;
+    clean := jsonb_strip_nulls(jsonb_build_object('supplier', trim(p ->> 'supplier'), 'reference', nullif(left(trim(coalesce(p ->> 'reference', '')), 60), ''),
+      'lines', sc_lines(p, false, true)));
+  elsif kind = 'transfer' then
+    select * into st2 from sites s where s.id::text = p ->> 'to_site' and s.workspace_id = ws and s.active and s.kind in ('shop', 'warehouse');
+    if st2.id is null then raise exception 'Choose the shop it goes to.'; end if;
+    if st2.id = st.id then raise exception 'Choose a different shop to move it to.'; end if;
+    clean := jsonb_build_object('lines', sc_lines(p, false, true));
+  elsif kind = 'product' then
+    if length(trim(coalesce(p ->> 'sku', ''))) not between 1 and 64 then raise exception 'Which product? (its SKU)'; end if;
+    begin pr := (p ->> 'price')::bigint; ro := (p ->> 'reorder')::numeric;
+    exception when others then raise exception 'Check the price and the reorder level.'; end;
+    if pr is not null and (pr < 0 or pr > 100000000) then raise exception 'Check the price.'; end if;
+    if ro is not null and (ro < 0 or ro > 1000000) then raise exception 'Check the reorder level.'; end if;
+    if p ? 'name' and length(trim(coalesce(p ->> 'name', ''))) not between 1 and 120 then raise exception 'Type the product''s name.'; end if;
+    if coalesce((p ->> 'new')::boolean, false) and (length(trim(coalesce(p ->> 'name', ''))) = 0 or pr is null) then
+      raise exception 'A new product needs a name and a price.'; end if;
+    clean := jsonb_strip_nulls(jsonb_build_object('sku', trim(p ->> 'sku'), 'name', nullif(left(trim(coalesce(p ->> 'name', '')), 120), ''), 'price', pr,
+      'category', case when p ? 'category' then left(trim(coalesce(p ->> 'category', '')), 40) end, 'reorder', ro,
+      'active', case when p ? 'active' then (p ->> 'active')::boolean end, 'new', case when coalesce((p ->> 'new')::boolean, false) then true end));
+    if (select count(*) from jsonb_object_keys(clean)) < 2 then raise exception 'Change at least one thing.'; end if;
+    st := null;
+  else
+    raise exception 'Riyeser online doesn''t know that kind of change.';
+  end if;
+  if kind = 'transfer' then
+    tid := gen_random_uuid();
+    insert into shop_changes (workspace_id, site_id, kind, payload, why, made_by, made_by_name, transfer_id)
+      values (ws, st.id, 'transfer_out', clean || jsonb_build_object('other_site', st2.id, 'other_name', st2.name), why, auth.uid(), nm, tid) returning id into i;
+    ids := ids || i;
+    insert into shop_changes (workspace_id, site_id, kind, payload, why, made_by, made_by_name, transfer_id)
+      values (ws, st2.id, 'transfer_in', clean || jsonb_build_object('other_site', st.id, 'other_name', st.name), why, auth.uid(), nm, tid) returning id into i;
+    ids := ids || i;
+  else
+    insert into shop_changes (workspace_id, site_id, kind, payload, why, made_by, made_by_name)
+      values (ws, st.id, kind, clean, why, auth.uid(), nm) returning id into i;
+    ids := ids || i;
+  end if;
+  perform ms_audit(ws, null, 'stock.' || kind, why, null, jsonb_build_object('ids', to_jsonb(ids), 'site_id', st.id, 'to_site', st2.id, 'change', clean));
+  return jsonb_build_object('ids', to_jsonb(ids), 'transfer_id', tid);
+end $$;
+
+-- cancel a change no PC has started (the owner or an admin, with a reason). A move cancels both halves.
+create or replace function public.shop_change_cancel(ws uuid, change bigint, why text) returns void
+  language plpgsql security definer set search_path = public as $$
+declare c shop_changes;
+begin
+  if not is_admin(ws) then raise exception 'Only the owner or an admin can cancel a change.'; end if;
+  if length(trim(coalesce(shop_change_cancel.why, ''))) < 3 then raise exception 'Say why, in a few words. It goes in the record.'; end if;
+  select * into c from shop_changes x where x.id = change and x.workspace_id = ws for update;
+  if c.id is null then raise exception 'That change isn''t in this business.'; end if;
+  if c.cancelled_at is not null then return; end if;
+  if exists (select 1 from shop_changes x where x.workspace_id = ws and (x.id = c.id or (c.transfer_id is not null and x.transfer_id = c.transfer_id))
+             and (x.done_at is not null or (x.claimed_at is not null and x.claimed_at > now() - interval '30 minutes')))
+     or exists (select 1 from shop_change_done d where d.change_id = c.id) then
+    raise exception 'A PC has already started on that change, so it can''t be cancelled. Make a new change to put it right.';
+  end if;
+  update shop_changes x set cancelled_at = now(), cancelled_by = auth.uid(), cancel_why = left(trim(shop_change_cancel.why), 300)
+    where x.workspace_id = ws and (x.id = c.id or (c.transfer_id is not null and x.transfer_id = c.transfer_id)) and x.cancelled_at is null;
+  perform ms_audit(ws, null, 'stock.cancel', shop_change_cancel.why, jsonb_build_object('id', c.id, 'kind', c.kind), null);
+end $$;
+
+-- the record, newest first: everyone who may see a shop's reports sees its changes; product changes show how many of
+-- the business's PCs have done them. can_change: whether this person may make changes (the owner or an admin).
+create or replace function public.shop_changes_list(ws uuid, lim int default 200) returns jsonb
+  language plpgsql stable security definer set search_path = public as $$
+begin
+  if not is_member(ws) then return null; end if;
+  if not (is_admin(ws) or ms_perm(ws, 'reports')) then return jsonb_build_object('can_change', false, 'changes', '[]'::jsonb); end if;
+  return jsonb_build_object('can_change', is_admin(ws), 'changes', (select coalesce(jsonb_agg(r order by (r ->> 'id')::bigint desc), '[]') from (
+    select jsonb_build_object('id', c.id, 'site_id', c.site_id, 'kind', c.kind, 'payload', c.payload, 'why', c.why, 'made_by', c.made_by_name, 'made_at', c.made_at,
+      'transfer_id', c.transfer_id, 'cancelled_at', c.cancelled_at, 'cancel_why', c.cancel_why,
+      'status', case when c.cancelled_at is not null then 'cancelled'
+                     when c.kind <> 'product' and c.done_at is not null then case when c.ok then 'done' else 'failed' end
+                     when c.kind <> 'product' and c.claimed_at is not null and c.claimed_at > now() - interval '30 minutes' then 'started'
+                     when c.kind = 'product' and exists (select 1 from shop_change_done d where d.change_id = c.id and not d.ok) then 'failed'
+                     when c.kind = 'product' and (select count(*) from shop_change_done d where d.change_id = c.id) >= greatest(1, (select count(*) from site_devices x
+                       where x.workspace_id = ws and x.retired_at is null and x.approved_at <= c.made_at)) then 'done'
+                     else 'waiting' end,
+      'done_at', coalesce(c.done_at, (select max(d.at) from shop_change_done d where d.change_id = c.id)),
+      'result', coalesce(c.result, (select string_agg(d.result, ' · ') from shop_change_done d where d.change_id = c.id and not d.ok)),
+      'pcs_done', case when c.kind = 'product' then (select count(*) from shop_change_done d where d.change_id = c.id) end,
+      'pcs', case when c.kind = 'product' then (select count(*) from site_devices x where x.workspace_id = ws and x.retired_at is null and x.approved_at <= c.made_at) end) r
+    from shop_changes c where c.workspace_id = ws and (c.site_id is null or ms_can_see_site(ws, c.site_id) or is_admin(ws))
+    order by c.id desc limit greatest(1, least(coalesce(lim, 200), 1000))) q));
+end $$;
+
+-- the PC's door: its changes to do now (with the PC's own token). A shop's change is claimed by this PC for 30 minutes;
+-- a move "in" waits for its "out". Product changes made since this PC joined that it hasn't answered yet.
+create or replace function public.sc_device(token text) returns site_devices
+  language plpgsql stable security definer set search_path = public, extensions as $$
+declare d site_devices;
+begin
+  if token is null or token !~ '^[0-9a-f]{64}$' then raise exception 'This PC isn''t linked to a shop. Link it in Settings → Link to a shop.'; end if;
+  select x.* into d from site_devices x join devices v on v.id = x.device_id join workspaces w on w.id = x.workspace_id
+    where x.token_hash = encode(digest(token, 'sha256'), 'hex') and x.retired_at is null and v.retired_at is null and w.status = 'active';
+  if d.device_id is null then raise exception 'This PC isn''t linked to a shop any more. Link it again in Settings → Link to a shop.'; end if;
+  return d;
+end $$;
+revoke all on function public.sc_device(text) from public, anon, authenticated;
+create or replace function public.sync_pull(token text) returns jsonb
+  language plpgsql security definer set search_path = public, extensions as $$
+declare d site_devices := sc_device(token); mine bigint[];
+begin
+  -- a move "in" whose "out" failed or was cancelled can never happen
+  update shop_changes i set done_at = now(), ok = false, result = 'Not done: the stock didn''t leave ' || coalesce(i.payload ->> 'other_name', 'the other shop') || '.'
+    where i.site_id = d.site_id and i.kind = 'transfer_in' and i.done_at is null and i.cancelled_at is null
+      and exists (select 1 from shop_changes o where o.transfer_id = i.transfer_id and o.kind = 'transfer_out' and (o.ok = false or o.cancelled_at is not null));
+  select coalesce(array_agg(id), '{}') into mine from (
+    select c.id from shop_changes c
+    where c.site_id = d.site_id and c.kind <> 'product' and c.done_at is null and c.cancelled_at is null
+      and (c.claimed_by is null or c.claimed_by = d.device_id or c.claimed_at < now() - interval '30 minutes')
+      and (c.kind <> 'transfer_in' or exists (select 1 from shop_changes o where o.transfer_id = c.transfer_id and o.kind = 'transfer_out' and o.ok))
+    order by c.id limit 50 for update of c skip locked) q;
+  update shop_changes c set claimed_by = d.device_id, claimed_at = now() where c.id = any (mine);
+  update site_devices set last_ping_at = now() where device_id = d.device_id;
+  return jsonb_build_object('changes', (select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'kind', c.kind, 'payload', c.payload, 'why', c.why,
+      'made_by', c.made_by_name, 'made_at', c.made_at) order by c.id), '[]') from (
+    select * from shop_changes c where c.id = any (mine)
+    union all
+    (select * from shop_changes c where c.workspace_id = d.workspace_id and c.kind = 'product' and c.cancelled_at is null and c.made_at >= d.approved_at
+       and not exists (select 1 from shop_change_done x where x.change_id = c.id and x.device_id = d.device_id) order by c.id limit 50)) c));
+end $$;
+-- how each went: [{id, ok, result}]. Only this PC's claimed changes and the business's product changes are taken.
+create or replace function public.sync_pull_ack(token text, results jsonb) returns jsonb
+  language plpgsql security definer set search_path = public, extensions as $$
+declare d site_devices := sc_device(token); r jsonb; c shop_changes; n int := 0;
+begin
+  if jsonb_typeof(results) <> 'array' or jsonb_array_length(results) > 100 then raise exception 'Send at most 100 answers at a time.'; end if;
+  for r in select * from jsonb_array_elements(results) loop
+    begin select * into c from shop_changes x where x.id = (r ->> 'id')::bigint; exception when others then continue; end;
+    continue when c.id is null or c.workspace_id <> d.workspace_id or c.cancelled_at is not null;
+    if c.kind = 'product' then
+      insert into shop_change_done (change_id, device_id, ok, result) values (c.id, d.device_id, coalesce((r ->> 'ok')::boolean, false), left(r ->> 'result', 500))
+        on conflict do nothing;
+      n := n + 1;
+    elsif c.site_id = d.site_id and c.claimed_by = d.device_id and c.done_at is null then
+      update shop_changes x set done_at = now(), done_by = d.device_id, ok = coalesce((r ->> 'ok')::boolean, false), result = left(r ->> 'result', 500) where x.id = c.id;
+      n := n + 1;
+    end if;
+  end loop;
+  return jsonb_build_object('taken', n);
+end $$;
+
+revoke all on function public.shop_change_add(uuid, uuid, text, jsonb, text), public.shop_change_cancel(uuid, bigint, text), public.shop_changes_list(uuid, int),
+  public.sync_pull(text), public.sync_pull_ack(text, jsonb) from public, anon;
+grant execute on function public.shop_change_add(uuid, uuid, text, jsonb, text), public.shop_change_cancel(uuid, bigint, text), public.shop_changes_list(uuid, int) to authenticated;
+grant execute on function public.sync_pull(text), public.sync_pull_ack(text, jsonb) to anon, authenticated;
