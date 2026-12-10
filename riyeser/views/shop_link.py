@@ -105,6 +105,23 @@ def invite():
     return redirect(url_for("shop_link.index"))
 
 
+@bp.route("/reports-on", methods=["POST"])
+@admin_only
+def reports_on():
+    """One shop, no head office (owner, 11 Dec 2026): turn on online reports in one step (riyeser/shop_link.quick_start)."""
+    db = get_db()
+    me = _me()
+    if not me:
+        return _page("call", dict(kind="signin", title=L.FRIENDLY["signin"], message="Log in with the owner’s or an admin’s Riyeser account below, then press Turn on again."),
+                     401, quick_error=True)
+    r = L.quick_start(db, _online(), me["token"], (g.user["full_name"] or g.user["username"]) if g.get("user") else "",
+                      current_app.config["DATABASE"])
+    db.commit()
+    if not r.get("ok"):
+        return _page("call", r, 503 if r["kind"] == "offline" else 400, quick_error=True)
+    return redirect(url_for("shop_link.index", step="result"))
+
+
 @bp.route("/call", methods=["POST"])
 @admin_only
 def call():
