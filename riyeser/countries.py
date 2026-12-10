@@ -342,7 +342,7 @@ def settings_from_form(form):
         raise ValueError("The currency is a 3-letter code, like AUD, NZD, FJD, USD or EUR.")
     tz = _clean(form.get("timezone"), 64)
     if tz:
-        from .online import tz_ok
+        from .biz_time import tz_ok
         if not tz_ok(tz):
             raise ValueError("Choose a time zone from the list.")
     fy = form.get("fy_start_month")

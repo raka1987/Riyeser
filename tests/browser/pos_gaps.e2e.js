@@ -1,5 +1,5 @@
 // Riyeser POS in a real browser, the owner's 2.11.0 reports:
-//   1. nothing of ours opens a new (web browser) window: receipts, reports, help, online orders, bookings, exports
+//   1. nothing of ours opens a new (web browser) window: receipts, reports, help, exports
 //   2. Setup > Hardware has every printer option and the cash drawer
 //   3. a past sale's receipt: view it on screen, print it again, email it; all inside the app
 //   4. promotions apply by themselves at the till (and by code) and show on the receipt
@@ -71,19 +71,13 @@ async function clickTillMenu(pg, base, label, mode) {
     const a = pg.locator('#tnav a').nth(i);
     try {
       if (top[i].open) { await a.click({ timeout: 4000 }); await pg.waitForTimeout(350);
-        if (top[i].open === 'bookings') {   // 2.17.0: today's bookings listed on the till itself, beside the products
-          if (!(await pg.isVisible('#bkPanel'))) bad.push(top[i].text + ': nothing opened');
-        } else {
         const m = top[i].open === 'tables' ? '#mTables' : '#mOrders';
         if (!(await pg.isVisible(m + '.show'))) bad.push(top[i].text + ': nothing opened');
         else { await pg.click(m + ' [data-close]'); if (await pg.isVisible(m + '.show')) bad.push(top[i].text + ': would not close'); }
-        }
       } else { await Promise.all([pg.waitForNavigation({ timeout: 8000 }), a.click({ timeout: 4000 })]); await pg.waitForLoadState('load'); if (await broken(pg)) bad.push(top[i].text + ' broke'); }
     } catch (e) { bad.push(top[i].text + ': could not be clicked'); }
     if (pg.errs.length) bad.push(top[i].text + ': ' + pg.errs.join(' | '));
   }
-  // (2.11.9 added "From Bookings" to the top menu; 9 Dec 2026: bookings left POS, so it's gone again)
-  if (top.some(t => /Bookings/.test(t.text))) bad.push('the till still has a Bookings tab');
   check(top.length === (mode === 'restaurant' ? 5 : 4) && !bad.length, `${label}: the till's top menu (${top.map(t => t.text).join(', ')}) all clicks ${bad.join(' ; ')}`);
   bad = [];
   await pg.goto(base + '/pos/'); await pg.click('details.um > summary');
@@ -292,8 +286,8 @@ async function probeLinks(pg, base, urls, label) {
     pg.evaluate(() => { const a = document.createElement('a'); a.href = 'https://riyeser.com/account/'; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'x'; document.body.appendChild(a); a.click(); })]);
   check(!!ext, 'a link to another website (riyeser.com) still opens outside the app, as it should'); await closePopups(pg);
   const POS_SCREENS = ['/pos/sales', '/pos/sales/all', '/pos/close?till=1', '/pos/shift/1', '/pos/setup', '/pos/hardware', '/pos/kitchen', '/pos/approvals', '/pos/promotions', '/pos/tables',
-    '/pos/receipt/1/view', '/today', '/reports/', '/reports/sales_item', '/help/', '/online/', '/online/settings', '/inventory/', '/inventory/low-stock', '/inventory/count', '/inventory/transfers',
-    '/cards/customer', '/core/bookings-app', '/backups/', '/setup/email/', '/users', '/companies/'];
+    '/pos/receipt/1/view', '/today', '/reports/', '/reports/sales_item', '/help/', '/inventory/', '/inventory/low-stock', '/inventory/count', '/inventory/transfers',
+    '/cards/customer', '/backups/', '/setup/email/', '/users', '/companies/'];
   await probeLinks(pg, R, POS_SCREENS, 'Riyeser POS (retail)');
   await pg.context().close();
   pg = await login(b, Q);

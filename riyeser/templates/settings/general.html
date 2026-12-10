@@ -3,40 +3,16 @@
 .gs-new{background:#fef3c7;color:#92400e;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;margin-left:8px;vertical-align:middle}
 .gs-row{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:12px 0;border-bottom:1px solid var(--line)}
 .gs-row .muted{font-size:13px}
-.gs-sw{position:relative;flex:none;width:40px;height:22px;cursor:pointer}
-.gs-sw input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
-.gs-sw span{position:absolute;inset:0;border-radius:999px;background:#c3cad5;transition:background .15s}
-.gs-sw span::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .15s}
-.gs-sw input:checked+span{background:var(--brand)}
-.gs-sw input:checked+span::after{left:21px}
-.gs-sw input:focus-visible+span{outline:2px solid var(--brand);outline-offset:2px}
-.gs-sw input:disabled{cursor:not-allowed}.gs-sw input:disabled+span{opacity:.6}
 .gs-start label{display:block;margin-top:10px}.gs-start input{display:block;width:100%;margin-top:4px}
 </style>{% endblock %}
 {% block content %}
 <div class="head"><div><h1>Settings</h1><p class="sub">How {{ product.app }} works for {{ here_name or (company.name if company) }}</p></div></div>
 
 <div class="grid g2">
-{% if show_bookings %}
-<form class="card" id="features" method="post" action="{{ url_for('settings.general') }}">
-  <input type="hidden" name="what" value="features">
-  <h3 style="margin-top:0">Features <span class="gs-new">New</span></h3>
-  <div class="gs-row"><div><b>Bookings</b><div class="muted">Shows "Bookings" in the menus and on the till. Off hides it everywhere; nothing is deleted.</div></div>
-    <label class="gs-sw" title="Bookings"><input type="checkbox" name="bookings_on" value="1" aria-label="Bookings" {{ 'checked' if bookings_enabled() }} {{ 'disabled' if not can_change }} data-autosave><span></span></label></div>
-  {% if product.key == 'pos' %}
-  <div class="gs-row"><div><b>Show today's bookings on the till</b><div class="muted">From Bookings lists them on the till, with Check in and Start sale.</div></div>
-    <label class="gs-sw" title="Show today's bookings on the till"><input type="checkbox" name="till_bookings_on" value="1" aria-label="Show today's bookings on the till" {{ 'checked' if company and company.till_bookings_on != 0 }} {{ 'disabled' if not can_change or not bookings_enabled() }} data-autosave><span></span></label></div>
-  {% else %}<input type="hidden" name="till_bookings_on" value="{{ 1 if not company or company.till_bookings_on != 0 else 0 }}">{% endif %}
-  <div class="gs-row"><div><b>Online orders &amp; bookings</b><div class="muted">Removed for now. It comes back when it's ready.</div></div>
-    <label class="gs-sw" title="Online orders & bookings: removed for now"><input type="checkbox" aria-label="Online orders & bookings" {{ 'checked' if online_orders_on }} disabled><span></span></label></div>
-  {% if can_change %}<noscript><button class="btn pri" style="margin-top:12px">Save</button></noscript>{% else %}<p class="muted small" style="margin-top:10px">Ask an administrator to change these.</p>{% endif %}
-</form>
-{% endif %}
-
 {% if is_admin %}
 <div class="card gs-start" id="start-again">
   <h3 style="margin-top:0">Start again <span class="gs-new">Moved here from Company</span></h3>
-  <p class="muted" style="margin-top:0">Clears customers, sales and stock{{ ', and bookings' if bookings_enabled() }}. Your current records are saved as a locked archive copy first. Nothing is deleted. Administrators only.</p>
+  <p class="muted" style="margin-top:0">Clears customers, sales and stock. Your current records are saved as a locked archive copy first. Nothing is deleted. Administrators only.</p>
   <form method="post" action="{{ url_for('companies.start_again') }}" data-confirm="Start {{ here_name }} again? Your current records are saved as a locked archive copy first, then this company is blank." autocomplete="off">
     <label>Your password<input type="password" name="password" required autocomplete="current-password"></label>
     <label>Type {{ here_name }} to confirm<input name="confirm_name" required placeholder="{{ here_name }}"></label>
@@ -75,6 +51,3 @@
 
 <div class="card"><h3 style="margin-top:0">Company</h3><p class="muted" style="margin:0">Company is only for the business's details: name, {{ tl.tax_id if tl and tl.tax_id else 'ABN' }}, email, phone, address and logo (<a href="{{ url_for('branding.index') }}">Business details &amp; branding</a>).{% if product.key == 'pos' %} There's no "Add company" in POS any more.{% endif %}</p></div>
 {% endblock %}
-{% block scripts %}<script>
-document.querySelectorAll('#features [data-autosave]').forEach(i => i.addEventListener('change', () => i.form.submit()));
-</script>{% endblock %}

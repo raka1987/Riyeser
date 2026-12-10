@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% block title %}Business details & branding{% endblock %}
 {% import "_brand.html" as bmac %}
 {% block content %}
-<div class="head"><div><h1>Business details &amp; branding</h1><p class="sub">Your logo and details on every invoice, quote, credit note, statement, receipt, purchase order, {{ 'booking confirmation, ' if bookings_enabled() }}payslip and email, in every Riyeser program that opens this company file.</p></div></div>
+<div class="head"><div><h1>Business details &amp; branding</h1><p class="sub">Your logo and details on every invoice, quote, credit note, statement, receipt, purchase order, payslip and email, in every Riyeser program that opens this company file.</p></div></div>
 <form method="post" enctype="multipart/form-data" action="{{ url_for('branding.save') }}">
 <div class="card"><h3>Your business</h3>{% if prefill %}<p class="muted" style="margin-top:0">Details marked <b>From your Riyeser account</b> came from your business on Riyeser. Check them, then save.</p>{% endif %}<div class="fields">
 <div><label for="b-name">Business name (trading name)</label><input id="b-name" name="name" value="{{ co.name }}" required maxlength="200"></div>
@@ -32,7 +32,7 @@
 <div class="wide"><label for="payment_instructions">Other payment instructions</label><input id="payment_instructions" name="payment_instructions" value="{{ co.payment_instructions or '' }}" placeholder="e.g. Please use the invoice number as the reference"></div></div></div>
 
 <div class="card"><h3>Footer notes</h3><p class="muted">A short note at the bottom of each kind of document. Leave one empty for none.</p><div class="fields">
-{% for k, label in footer_kinds %}{% if k == 'booking' and not bookings_enabled() %}<input type="hidden" name="footer_{{ k }}" value="{{ footers[k] }}">{% else %}<div><label for="footer_{{ k }}">{{ label }}</label><textarea id="footer_{{ k }}" name="footer_{{ k }}" rows="2" maxlength="300" placeholder="{{ hints[k] }}">{{ footers[k] }}</textarea></div>{% endif %}{% endfor %}</div></div>
+{% for k, label in footer_kinds %}{% if k == 'booking' %}<input type="hidden" name="footer_{{ k }}" value="{{ footers[k] }}">{% else %}<div><label for="footer_{{ k }}">{{ label }}</label><textarea id="footer_{{ k }}" name="footer_{{ k }}" rows="2" maxlength="300" placeholder="{{ hints[k] }}">{{ footers[k] }}</textarea></div>{% endif %}{% endfor %}</div></div>
 
 <div class="card"><h3>Accent colour</h3><div class="fields">
 <div><label for="b-accent">Titles and the line under your letterhead</label><input id="b-accent" type="color" name="accent_colour" value="{{ brand.accent }}" style="height:var(--ctl-h);padding:2px;width:90px"></div>

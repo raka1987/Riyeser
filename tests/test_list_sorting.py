@@ -327,7 +327,6 @@ def test_other_lists_take_the_same_query_string(client):
                 "/setup/audit?sort=action&dir=asc", "/payroll/?e_sort=rate&r_year=fy2025",
                 "/inventory/low-stock?sort=on_order", "/expenses/?show=all&period=this_month",
                 "/accounts?type=asset&sort=balance", "/users?sort=role", "/reports/?q=gst",
-                "/bookings/list?show=all&period=this_fy&sort=customer", "/bookings/jobs?sort=visits&st=requested",
                 "/cards/supplier?sort=balance&dir=desc", "/pos/sales/all?sort=total&year=cy2026",
                 "/pos/approvals?sort=amount", "/setup/email/?st=sent"]:
         r = client.get(url)

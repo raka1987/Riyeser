@@ -19,7 +19,7 @@ def _new(c, sku="SVC1", name="Service call out", price="150.00", **extra):
     return c.post("/inventory/new", data=dict(sku=sku, name=name, sell_price=price, is_sold="1", active="1", **extra))
 
 
-@pytest.mark.parametrize("edition", ["invoices", "bookings", "estimate"])
+@pytest.mark.parametrize("edition", ["invoices"])
 def test_products_open_in_every_app_with_the_same_screens(tmp_path, monkeypatch, edition):
     monkeypatch.setenv("RIYESER_APP_EDITION", edition)
     app, c = _client(tmp_path)
@@ -46,7 +46,7 @@ def test_pos_still_has_its_stock_screens(tmp_path, monkeypatch):
 
 
 def test_new_product_from_an_item_list_comes_back_to_it(tmp_path, monkeypatch):
-    monkeypatch.setenv("RIYESER_APP_EDITION", "bookings")
+    monkeypatch.setenv("RIYESER_APP_EDITION", "invoices")
     app, c = _client(tmp_path)
     form = c.get("/inventory/new?picker=1").get_data(as_text=True)
     assert 'class="ed-book picker"' in form or ' picker"' in form       # no menus in the panel
@@ -55,8 +55,8 @@ def test_new_product_from_an_item_list_comes_back_to_it(tmp_path, monkeypatch):
     body = r.get_data(as_text=True)
     assert r.status_code == 200 and "RiyeserInApp.itemAdded" in body and '"name": "Service call out"' in body
     assert '"price": 15000' in body
-    setup = c.get("/bookings/setup").get_data(as_text=True)
-    assert "+ New product" in setup and "data-items" in setup and "Service call out" in setup
+    sale = c.get("/sale/new").get_data(as_text=True)
+    assert "+ New product" in sale and "data-items" in sale and "Service call out" in sale
 
 
 def _options(page, name):

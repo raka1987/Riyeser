@@ -1,6 +1,6 @@
 """The demo company for a browser test, as one of the apps (riyeser/edition.py), on its own fresh company file.
 
-    python tests/browser/serve_demo.py 8095 invoices    # basics | plus | invoices | bookings | pos | estimate
+    python tests/browser/serve_demo.py 8095 invoices    # basics | plus | invoices | pos
 
 One customer gets a long name, so the screens are checked with the kind of text that breaks a layout.
 """

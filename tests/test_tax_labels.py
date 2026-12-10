@@ -9,7 +9,6 @@ import pytest
 
 from riyeser import create_app, countries as C
 from riyeser.db import get_db, init_db
-from tests.test_bookings_app import _book, _one
 from tests.test_country_tax import review_form
 
 TAG = re.compile(r"<script\b.*?</script>|<style\b.*?</style>|<[^>]+>", re.S)
@@ -63,53 +62,24 @@ def accounting_pages(tmp_path, monkeypatch, cc):
     return app, c, pages
 
 
-def booking_pages(tmp_path, monkeypatch, cc):
-    app, c = company_file(tmp_path / "bk", monkeypatch, cc, edition="bookings")
-    c.post("/bookings/setup/starters")                  # the suggested staff and job types
-    with app.app_context():
-        db = get_db()
-        cust = db.execute("INSERT INTO contacts (kind, name) VALUES ('customer','Synthetic Customer')").lastrowid
-        db.commit()
-    staff = _one(app, "SELECT id FROM booking_resources")["id"]
-    svc = _one(app, "SELECT id FROM booking_services WHERE name='Call-out'")["id"]
-    _book(c, contact_id=cust, resource_id=staff, service_id=svc, address="1 Main St")
-    bid = _one(app, "SELECT id FROM bookings ORDER BY id DESC")["id"]
-    jid = _one(app, "SELECT job_id FROM bookings WHERE id=?", (bid,))["job_id"]
-    c.post(f"/bookings/job/{jid}", data={"contact_id": cust, "billing": "fixed", "address": "1 Main St",
-                                         "service_id": svc, "price": "150"})
-    pages = {"setup": c.get("/bookings/setup").get_data(as_text=True),
-             "job": c.get(f"/bookings/job/{jid}").get_data(as_text=True),
-             "site": c.get(f"/bookings/{bid}/site").get_data(as_text=True)}
-    return pages
-
-
 # country: (must appear, per screen) — and nothing Australian ("GST", "BSB", "ABN", "BAS") outside Australia
 EXPECT = {
     "AU": {"product": ["Selling price (ex GST)", "Buying price (ex GST)"],
-           "job": ["(fixed price jobs, inc GST)", "Total (including GST)"],
-           "site": ["(inc GST, optional)", "Total (including GST)"],
-           "setup": ["Hourly labour rate (including GST)"],
            "reports": ["BAS / GST Summary"], "branding": ["ABN", "BSB", "Account number"],
            "journal": ["This is a GST adjustment (lets the journal use the GST accounts)"],
            "invoice": ["Prices include GST"], "employee": ["BSB"]},
-    "NZ": {"product": ["Selling price (excl. GST)"], "job": ["(fixed price jobs, incl. GST)", "Total (including GST)"],
-           "site": ["(incl. GST, optional)"], "setup": ["Hourly labour rate (including GST)"],
+    "NZ": {"product": ["Selling price (excl. GST)"],
            "reports": ["GST return summary"], "branding": ["IRD / GST number", "Account number"],
            "journal": ["This is a GST adjustment"], "invoice": ["Prices include GST"]},
     "FJ": {"product": ["Selling price (excl. VAT)", "Buying price (excl. VAT)"],
-           "job": ["(fixed price jobs, incl. VAT)", "Total (including VAT)"],
-           "site": ["(incl. VAT, optional)", "Total (including VAT)"], "setup": ["Hourly labour rate (including VAT)"],
            "reports": ["VAT return summary", "VAT Detail by Tax Code"], "upgrade": ["Profit & Loss, VAT summary"],
            "branding": ["TIN", "Bank name", "Branch / sort code", "Account number", "SWIFT / BIC"],
            "journal": ["This is a VAT adjustment (lets the journal use the VAT accounts)"],
            "invoice": ["Prices include VAT"], "employee": ["Branch / sort code"]},
-    "US": {"product": ["Selling price (excl. sales tax)"], "job": ["(fixed price jobs, incl. sales tax)",
-                                                                  "Total (including sales tax)"],
-           "site": ["(incl. sales tax, optional)"], "setup": ["Hourly labour rate (including sales tax)"],
+    "US": {"product": ["Selling price (excl. sales tax)"],
            "reports": ["Sales tax summary"], "branding": ["EIN", "Routing number (ABA)", "SWIFT / BIC"],
            "journal": ["This is a sales tax adjustment"], "invoice": ["Prices include sales tax"]},
-    "HK": {"product": ["Selling price", "Buying price"], "job": ["(fixed price jobs)", "Total"],
-           "site": ["(optional)"], "setup": ["Hourly labour rate"], "reports": ["Tax summary"],
+    "HK": {"product": ["Selling price", "Buying price"], "reports": ["Tax summary"],
            "branding": ["Business registration number", "Bank name", "SWIFT / BIC"],
            "journal": ["This is a tax adjustment"]},
 }
@@ -121,10 +91,9 @@ AU_WORDS = re.compile(r"\b(GST|BSB|ABN|BAS)\b")
 @pytest.mark.parametrize("cc", ["AU", "NZ", "FJ", "US", "HK"])
 def test_key_screens_follow_the_country(tmp_path, monkeypatch, cc):
     _, _, acc = accounting_pages(tmp_path, monkeypatch, cc)
-    bk = booking_pages(tmp_path, monkeypatch, cc)
-    pages = {**acc, **bk}
+    pages = acc
     for need in ("product", "reports", "invoice", "branding", "journal", "employee", "expense", "users", "help",
-                 "company", "upgrade", "invoices_upgrade", "setup", "job", "site"):
+                 "company", "upgrade", "invoices_upgrade"):
         assert need in pages, need
     for screen, wanted in EXPECT[cc].items():
         text = visible(pages[screen])
@@ -148,9 +117,8 @@ def test_key_screens_follow_the_country(tmp_path, monkeypatch, cc):
 
 def test_no_country_keeps_the_australian_wording_exactly(tmp_path, monkeypatch):
     _, _, acc = accounting_pages(tmp_path, monkeypatch, None)
-    bk = booking_pages(tmp_path, monkeypatch, None)
     for screen, wanted in EXPECT["AU"].items():
-        text = visible({**acc, **bk}[screen])
+        text = visible(acc[screen])
         for w in wanted:
             assert w in text, (screen, w)
     assert "Profit & Loss, GST summary, who owes you" in visible(acc["upgrade"])

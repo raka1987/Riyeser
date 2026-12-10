@@ -285,18 +285,6 @@ def linked():
     return render_template("core/linked.html", **L.overview(exe_of))
 
 
-@bp.route("/setup/bookings-app", methods=["GET", "POST"])
-def bookings_app():
-    """Riyeser Bookings was deleted while Riyeser is rebuilt (owner, 9 Dec 2026)."""
-    return rebuilding("Riyeser Bookings")
-
-
-@bp.route("/setup/estimate-app")
-def estimate_app():
-    """Riyeser Estimate was deleted while Riyeser is rebuilt (owner, 9 Dec 2026)."""
-    return rebuilding("Riyeser Estimate")
-
-
 @bp.route("/setup/accounting-basics")
 def invoices_upgrade():
     """Riyeser Invoices: Accounting Basics was deleted while Riyeser is rebuilt (owner, 9 Dec 2026)."""

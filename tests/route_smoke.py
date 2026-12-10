@@ -13,7 +13,7 @@ import sys
 import traceback
 
 PASSWORD = "long-enough-1"
-SKIP = {"static", "auth.logout", "online_api.api_unknown", "companies.switch"}
+SKIP = {"static", "auth.logout", "companies.switch"}
 TEXT_ARGS = {"side": ("sale", "purchase"), "kind": ("customer", "supplier", "spend", "receive"),
              "token": ("x",), "iid": ("1",), "filename": ("app.css",)}
 ERROR_PAGE = "Nothing was saved from that last step"
@@ -161,23 +161,21 @@ def run(work, edition, kinds, offline=False, no_tz=False):
     if no_tz:
         no_time_zone_data()
     from riyeser import create_app
-    from riyeser import online as O
-    from riyeser.views.online import token
+    from riyeser import biz_time
     failures = []
     for kind in ([kinds] if isinstance(kinds, str) else kinds):
-        # Riyeser Central's company profile says where the business is (Fiji): the online pages' time zone comes
-        # from it when the company file has none (an older file, or one made before Country and tax).
+        # The company profile (company.json) says where the business is (Fiji): the business's time zone comes from
+        # it when the company file has none (an older file, or one made before Country and tax).
         prof = os.path.join(work, "appdata", "Riyeser", "company.json")
         os.makedirs(os.path.dirname(prof), exist_ok=True)
         with open(prof, "w", encoding="utf-8") as f:
             json.dump({"name": "Test Fiji", "country": "Fiji"} if kind != "demo" else {}, f)
-        O._TZ_CACHE.clear()
+        biz_time._TZ_CACHE.clear()
         app = create_app({"TESTING": True, "DATABASE": os.path.join(work, f"{edition}-{kind}.db")})
         client = make_company(app, kind)
-        api_headers = {"X-Riyeser-Token": token(app)}   # Riyeser Central's local API, as Central calls it
         for url in urls(app):
             try:
-                r = client.get(url, headers=api_headers if url.startswith("/online/api/") else None)
+                r = client.get(url)
                 if r.status_code >= 500 or (r.mimetype == "text/html" and ERROR_PAGE in r.get_data(as_text=True)):
                     failures.append((kind, url, f"HTTP {r.status_code}"))
                 elif r.mimetype == "text/html":

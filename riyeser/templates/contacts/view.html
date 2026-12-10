@@ -28,9 +28,6 @@
 {% elif i.pay %}{% set p = i.pay %}
   <div class="top1"><b>{{ i.title }}</b>{% if p.voided %} <span class="badge void">Void</span>{% endif %}<span class="amt">{{ i.amount|money }}</span></div>
   <div class="meta">{{ p.date }} · {{ p.bank }}{% if p.reference %} · {{ p.reference }}{% endif %}{% if i.paid_for %} · for {{ i.paid_for|join(', ') }}{% endif %}</div>
-{% elif i.booking %}{% set b = i.booking %}
-  <div class="top1"><a class="lnk" href="{{ i.link }}"><b>{{ i.title }}</b></a> <span class="bk-st st-{{ b.status }}">{{ b.status|replace('_', ' ')|capitalize }}</span></div>
-  <div class="meta">Booking {{ b.starts_at[:10] }} {{ b.starts_at[11:16] }}{% if b.resource %} · with {{ b.resource }}{% endif %}{% if b.title and b.service %} · {{ b.title }}{% endif %}</div>
 {% elif i.inbound %}{% set e = i.inbound %}
   <div class="top1"><b>Email from {{ e.from_name or e.from_addr }}: {{ i.title }}</b></div>
   <div class="meta">{{ e.sent_at[:16] }} · {{ e.from_addr }}{% if e.attachments %} · attached: {{ e.attachments }}{% endif %}</div>
@@ -49,7 +46,7 @@
   {% if can_full or (can_note and n.user_id == user.id) %}<form method="post" action="{{ url_for('contacts.note_delete', cid=c.id, nid=n.id) }}" onsubmit="return confirm('Delete this note?')" style="margin-top:4px"><button class="btn sm danger">Delete note</button></form>{% endif %}
 {% endif %}
 </div></li>{% endfor %}</ul>
-{% else %}<p class="muted">Nothing here yet.{% if show == 'all' %} Quotes, invoices, payments{{ ', bookings' if c.kind == 'customer' and bookings_enabled() }} and notes for {{ c.name }} will show here as they happen.{% endif %}</p>{% endif %}
+{% else %}<p class="muted">Nothing here yet.{% if show == 'all' %} Quotes, invoices, payments and notes for {{ c.name }} will show here as they happen.{% endif %}</p>{% endif %}
 </div>
 
 <div class="stack" id="notes">

@@ -130,8 +130,8 @@ def program_key():
         p = app_product()
     except Exception:  # noqa: BLE001
         p = None
-    return {"pos": "pos", "enterprise": "accounting", "basic": "accounting-basics", "invoices": "invoices",
-            "bookings": "bookings", "estimate": "estimate"}.get(p, "accounting")
+    return {"pos": "pos", "enterprise": "accounting", "basic": "accounting-basics",
+            "invoices": "invoices"}.get(p, "accounting")
 
 
 def program_name(key=None):

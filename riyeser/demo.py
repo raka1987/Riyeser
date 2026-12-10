@@ -201,10 +201,7 @@ def seed_demo(db):
                             (0, "FUEL STATION", -94.15)):
         db.execute("INSERT INTO bank_feed_lines (account_id, date, description, amount) VALUES (?,?,?,?)",
                    (acc["1-1110"], d(days), desc, to_cents(amt)))
-    seed_bookings(db, cust)
     seed_crm(db, cust, items, acc, tc)
-    from .measure.demo import seed as seed_estimates
-    seed_estimates(db, cust)   # Riyeser Estimate: a roof, a fence, a painted room and a tiled bathroom
     db.commit()
 
 
@@ -348,53 +345,6 @@ def seed_crm(db, cust, items, acc, tc):
                                      payee=who, reference=f"Claim {xid}", memo=f"Expense claim {xid}: {who}")
             db.execute("UPDATE expense_claims SET status='paid', pay_how='bank', entry_id=?, decided_by=?, decided_at=?"
                        " WHERE id=?", (eid, admin, d(ago - 2) + " 09:00:00", xid))
-
-
-def seed_bookings(db, customers=None):
-    """Riyeser Bookings: the suggested staff and job types, two named technicians and a few visits this week.
-    Done visits are left ready to invoice. Only runs on a file with no bookings yet."""
-    if db.execute("SELECT 1 FROM bookings").fetchone():
-        return
-    from .views.bookings import add_starters, refresh_job, COLOURS
-    db.execute("UPDATE company SET bookings_mode='jobs' WHERE id=1")
-    add_starters(db, "jobs")
-    for name, price in (("Call-out", 150), ("Half day", 480), ("Full day", 900)):
-        db.execute("UPDATE booking_services SET price=? WHERE name=? AND price=0", (to_cents(price), name))
-    n = db.execute("SELECT COUNT(*) FROM booking_resources").fetchone()[0]
-    for i, st in enumerate(s for s in DEMO_STAFF if s["role"] == "Service technician"):
-        db.execute("INSERT INTO booking_resources (name, kind, colour) VALUES (?,?,?)",
-                   (f"{st['first_name']} {st['last_name']}", "staff", COLOURS[(n + i) % len(COLOURS)]))
-    staff = [r[0] for r in db.execute("SELECT id FROM booking_resources ORDER BY id")]
-    svc = {r["name"]: r["id"] for r in db.execute("SELECT id, name FROM booking_services")}
-    customers = customers or [r[0] for r in db.execute("SELECT id FROM contacts WHERE kind='customer' ORDER BY id")]
-    admin = (db.execute("SELECT id FROM users WHERE role='admin' ORDER BY id").fetchone() or [None])[0]
-    today = date.today()
-    monday = today - timedelta(days=today.weekday())
-    visits = [  # (day of the week, time, staff, job type, customer, what, address)
-        (0, "09:00", 1, "Call-out", 0, "Filter not flowing", "1 Example Lane, Sampletown"),
-        (1, "08:00", 2, "Half day", 1, "Pump service", "22 Demo Road, Sampletown"),
-        (2, "13:00", 0, "Call-out", 2, "Leaking tap", "5 Placeholder Ave, Sampletown"),
-        (3, "09:00", 1, "Full day", 3, "Office water system install", "8 Test Street, Sampletown"),
-        (4, "10:30", 2, "Call-out", 0, "Follow-up check", "1 Example Lane, Sampletown"),
-    ]
-    for wd, at, who, what, c, title, addr in visits:
-        day = monday + timedelta(days=wd)
-        status = "done" if day < today else "confirmed" if day == today else "booked"
-        cid = customers[c % len(customers)] if customers else None
-        jid = db.execute("INSERT INTO booking_jobs (contact_id, service_id, title, address, created_by)"
-                         " VALUES (?,?,?,?,?)", (cid, svc[what], title, addr, admin)).lastrowid
-        mins = db.execute("SELECT minutes FROM booking_services WHERE id=?", (svc[what],)).fetchone()[0]
-        db.execute("INSERT INTO bookings (contact_id, resource_id, service_id, starts_at, minutes, title, address,"
-                   " status, outcome, job_id, mode, created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-                   (cid, staff[who % len(staff)], svc[what], f"{day.isoformat()}T{at}", mins, title, addr, status,
-                    "finished" if status == "done" else None, jid, "jobs", admin))
-        refresh_job(db, jid)
-    # one job still waiting for a time
-    db.execute("INSERT INTO booking_jobs (contact_id, service_id, title, address, created_by) VALUES (?,?,?,?,?)",
-               (customers[1 % len(customers)] if customers else None, svc["Call-out"], "Quote for a new filter",
-                "22 Demo Road, Sampletown", admin))
-    from .demo_site import seed_job_sheets
-    seed_job_sheets(db, staff, svc, customers, admin)
 
 
 def _total(db, doc_id):

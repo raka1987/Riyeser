@@ -1,15 +1,14 @@
-"""A customer's (or supplier's) page as one timeline: quotes, orders, invoices, credit notes, payments, bookings and
-notes, newest first, with what they owe now, what they paid this year and when you were last in touch."""
+"""A customer's (or supplier's) page as one timeline: quotes, orders, invoices, credit notes, payments and notes, newest first, with what they owe now, what they paid this year and when you were last in touch."""
 from datetime import date
 
 from flask import g, url_for
 
 from .. import perms
 from ..ledger import fy_start
-from .today import features, show_bookings
+from .today import features
 
-SHOW = [("all", "Everything"), ("docs", "Quotes & invoices"), ("pay", "Payments"), ("bk", "Bookings"),
-        ("notes", "Notes"), ("em", "Emails"), ("files", "Files")]
+SHOW = [("all", "Everything"), ("docs", "Quotes & invoices"), ("pay", "Payments"), ("notes", "Notes"), ("em", "Emails"),
+        ("files", "Files")]
 MAX_SCAN = 5000   # files looked at in Documents\\Riyeser for one page
 
 
@@ -107,15 +106,6 @@ def contact_page(db, c, show="all"):
         items.append(dict(date=p["date"], sort=f"{p['date']} ~{p['id']:09d}", group="pay", dot="pay", short="$",
                           title=("Payment received" if p["direction"] == "in" else "Payment made"),
                           amount=p["amount"], pay=p, paid_for=paid_for.get(p["id"], []), link=None))
-    bks = []
-    if sale and show_bookings(db, f):
-        from .bookings import customer_bookings
-        bks = customer_bookings(db, c["id"])
-        for b in bks:
-            items.append(dict(date=b["starts_at"][:10], sort=b["starts_at"].replace("T", " "), group="bk", dot="bk",
-                              short="BK", title=b["service"] or b["title"] or "Booking", booking=b, amount=None,
-                              link=url_for("core.bookings_app") if not f["bookings_here"] else
-                              url_for("bookings.edit", bid=b["id"])))
     notes = db.execute("SELECT n.*, u.full_name ufull, u.username uname, d.full_name dfull, d.username dname,"
                        " a.full_name afull, a.username aname"
                        " FROM contact_notes n LEFT JOIN users u ON u.id=n.user_id LEFT JOIN users d ON d.id=n.done_by"
@@ -155,7 +145,6 @@ def contact_page(db, c, show="all"):
                   and d["due_date"] and d["due_date"] < today)
     touch = [n["date"] for n in notes] + [p["date"] for p in pays if not p["voided"]] + \
         [d["date"] for d in docs if d["status"] != "void"] + \
-        [b["starts_at"][:10] for b in bks if b["starts_at"][:10] <= today and b["status"] not in ("cancelled",)] + \
         [e["sent_at"][:10] for e in received]
     touch = [t for t in touch if t <= today]
     last = max(touch) if touch else None
@@ -175,7 +164,7 @@ def contact_page(db, c, show="all"):
     if sale and f["product"] != "pos":
         summary = db.execute("SELECT * FROM ai_summaries WHERE contact_id=?", (c["id"],)).fetchone()
     return dict(ai=ai, ai_summary=summary, deals=deals, owner=owner, people=crm.users(db), log_kinds=crm.LOG_KINDS, stage_names=dict(crm.STAGES),
-                items=shown, counts=counts, show=show, shows=[s for s in SHOW if (s[0] != "bk" or bks) and (s[0] not in ("em", "files") or counts[s[0]])],
+                items=shown, counts=counts, show=show, shows=[s for s in SHOW if s[0] not in ("em", "files") or counts[s[0]]],
                 balance=owed, overdue=overdue, paid_year=paid_year, year_from=year_from, last=last,
                 last_ago=last_ago, follow=follow, today=today, doc_link=doc_link,
                 can_note=perms.can(area, perms.EDIT), can_full=perms.can(area, perms.FULL),

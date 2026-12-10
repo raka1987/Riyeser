@@ -95,8 +95,7 @@ def _levels(v):
 # A program linked to that business follows it for every local user who is matched to a Riyeser person (Users & roles
 # → "Riyeser person"). Not linked, no people.json, or a user not matched: nothing changes (the program runs on its own).
 # The server's program ids (valid_programs in website/team/team-chat.sql), by this app's edition.
-SERVER_PROGRAM = {"basic": "accounting-basics", "enterprise": "accounting", "pos": "pos", "invoices": "invoices",
-                  "bookings": "bookings", "estimate": "estimate"}
+SERVER_PROGRAM = {"basic": "accounting-basics", "enterprise": "accounting", "pos": "pos", "invoices": "invoices"}
 
 
 def this_program():
@@ -153,8 +152,8 @@ def blocked_message(user):
     if not a or a["allowed"]:
         return ""
     from .edition import app_product
-    name = {"basic": "Accounting Basics", "enterprise": "Accounting Plus", "pos": "Riyeser POS", "invoices": "Riyeser Invoices",
-            "bookings": "Riyeser Bookings", "estimate": "Riyeser Estimate"}.get(app_product(), "this program")
+    name = {"basic": "Accounting Basics", "enterprise": "Accounting Plus", "pos": "Riyeser POS",
+            "invoices": "Riyeser Invoices"}.get(app_product(), "this program")
     return (f"{name} isn't ticked for {a['person']['name']} on riyeser.com/account (Management → People). "
             "Ask the business owner or an admin to tick it, then log in again.")
 

@@ -85,8 +85,6 @@ def _plane(data):
 
 # ---------------------------------------------------------------- roofs
 EDGE_TYPES = ("ridge", "hip", "valley", "eave", "rake", "flashing")
-EDGE_LABELS = {"ridge": "Ridge", "hip": "Hip", "valley": "Valley", "eave": "Eave / gutter", "rake": "Rake / barge",
-               "flashing": "Wall flashing"}
 
 
 def pitch_degrees(pitch):
@@ -306,10 +304,6 @@ def item_quantities(kind, data):
 AS = {"floor": "floor_area", "wall": "wall_area", "ceiling": "ceiling_area",
       "eave": "eave", "ridge": "ridge", "hip": "hip", "valley": "valley", "rake": "rake", "flashing": "flashing",
       "skirting": "skirting", "perimeter": "perimeter", "doors": "doors", "windows": "windows"}
-AS_LABELS = {"": "Just itself", "floor": "Floor area", "wall": "Wall area", "ceiling": "Ceiling area",
-             "eave": "Eaves / gutters", "ridge": "Ridge", "hip": "Hip", "valley": "Valley", "rake": "Rake / barge",
-             "flashing": "Wall flashing", "skirting": "Skirting / trim", "perimeter": "Perimeter (edging, formwork)",
-             "doors": "Doors", "windows": "Windows"}
 
 
 # what each quantity is, for screens, templates and the PDF summary: name -> (label, dimension)

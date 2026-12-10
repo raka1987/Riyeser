@@ -79,16 +79,14 @@ APP_PRESETS = {
     "pos": ["cashier", "supervisor", "stock_staff", "kitchen", "manager", "readonly"],
     "accounting": ["owner", "bookkeeper", "sales", "payroll", "readonly"],
     "invoices": ["owner", "bookkeeper", "sales", "readonly"],
-    "bookings": ["owner", "bookkeeper", "sales", "readonly"],
-    "estimate": ["owner", "sales", "readonly"],
     None: ["owner", "bookkeeper", "cashier", "supervisor", "sales", "stock_staff", "kitchen", "payroll", "readonly"],
 }
-PRESET_LABELS = {"readonly": {"pos": "Read-only"}, "sales": {"bookings": "Bookings & sales staff"}}
+PRESET_LABELS = {"readonly": {"pos": "Read-only"}}
 DEFAULT_PRESET = {"pos": "cashier"}
 
 
 def app_key():
-    """'pos', 'accounting', 'invoices', 'bookings', 'estimate' or None (run from source: everything is there)."""
+    """'pos', 'accounting', 'invoices' or None (run from source: everything is there)."""
     from .edition import app_product
     p = app_product()
     return "accounting" if p in ("basic", "enterprise") else p
@@ -182,8 +180,7 @@ def collapse_pay(rows, show=None):
 
 # Actions that remove or cancel something: they need Full.
 DESTRUCTIVE = {"documents.void", "documents.delete", "documents.payment_void", "banking.feed_delete", "core.reverse",
-               "payroll.void_run", "pos.cancel_order", "estimate.delete", "estimate.template_delete",
-               "contacts.merge", "pos.purchase_cancel",
+               "payroll.void_run", "pos.cancel_order", "contacts.merge", "pos.purchase_cancel",
                "inventory.stocktake_approve", "inventory.stocktake_cancel"}   # 2.13.0: a stocktake is approved with Full
 # pos.void and pos.refund check for themselves: staff may do them with a manager's PIN or card.
 REPORT_AREA = {
@@ -311,18 +308,8 @@ def area_of(endpoint, view_args, args, db):
             r = db.execute("SELECT kind FROM contacts WHERE id=?", (va["cid"],)).fetchone()
             return _kind_area(r["kind"]) if r else None
         return None
-    if endpoint in ("online.settings", "online.branches") or bp in ("branding", "settings"):
+    if bp in ("branding", "settings"):
         return "setup"   # Business details & branding and General settings are setup pages in every app
-    if bp == "bk2":
-        return None      # the new Bookings checks each person's Bookings access itself (riyeser/views/bk2.py)
-    if bp in ("online", "handoff"):
-        return "sales"   # online: what came from the website; handoff: Convert to Sale from Riyeser Bookings   # what came in from the website: bookings, orders, enquiries, payments
-    if endpoint == "bookings.setup":
-        return "setup" if request.method == "POST" else "bookings"
-    if endpoint == "bookings.starters":
-        return "setup"
-    if bp == "bookings":
-        return "bookings"
     if endpoint in ("pos.setup", "pos.set_mode", "pos.approvals", "pos.hardware", "pos.hardware_save",
                     "pos.hardware_start", "pos.hardware_test_print", "pos.hardware_test_docket",
                     "pos.hardware_scanner_tested", "pos.tables_setup", "pos.promotions",
@@ -344,8 +331,6 @@ def area_of(endpoint, view_args, args, db):
         return "payroll"
     if bp == "expenses":
         return "expenses"
-    if bp == "estimate":   # Riyeser Estimate: estimates and the quotes they make are sales; its settings are setup
-        return "setup" if endpoint == "estimate.settings" and request.method == "POST" else "sales"
     if bp == "email":
         return "setup"
     if bp == "crm":   # leads and deals are sales work

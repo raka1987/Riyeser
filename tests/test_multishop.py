@@ -274,34 +274,6 @@ def test_http_transport_offline_and_refused(nz):
     assert S.HttpTransport("https://h.test/", "pub", opener=ok).push(TOKEN, [{"event_id": "x"}]) == {"acked": ["x"]}
     assert seen["url"] == "https://h.test/rest/v1/rpc/sync_push" and seen["body"]["token"] == TOKEN
 
-
-def test_central_joins_the_pc_through_the_local_api(nz):
-    from riyeser.views.online import token
-    c = nz["app"].test_client()
-    with nz["app"].app_context():
-        h = {"X-Riyeser-Token": token(nz["app"])}
-    bad = c.post("/online/api/shop/join", json={"site": {"id": "nope"}}, headers=h)
-    assert bad.status_code == 400
-    assert c.post("/online/api/shop/join", json={"site": {"id": SITE}}, headers={"X-Riyeser-Token": "x"}).status_code == 401
-    r = c.post("/online/api/shop/join", headers=h, json=dict(workspace_id="w", token=TOKEN, role="till", device_id="d",
-                                                             site=dict(id=SITE, code="NADI", name="Nadi Airport")))
-    assert r.get_json()["ok"] and r.get_json()["site"]["name"] == "Nadi Airport"
-    assert c.get("/online/api/shop/status", headers=h).get_json()["shop"] == "Nadi Airport"
-    page = nz["admin"].get("/multishop/").get_data(as_text=True)
-    assert "Nadi Airport" in page and "Stock figures" in page and "The day ends" in page
-    assert "From this PC" in page
-    # a PC joined from another PC: Central collects its shop and key by itself and hands them over (picked_up)
-    r = c.post("/online/api/shop/join", headers=h, json=dict(workspace_id="w", token="cd" * 32, role="till", device_id="d", picked_up=True,
-                                                             site=dict(id=SITE, code="NADI", name="Nadi Airport")))
-    assert r.get_json()["ok"]
-    assert "Collected its shop and key by itself" in nz["admin"].get("/multishop/").get_data(as_text=True)
-    assert c.get("/online/api/shop/status", headers=h).get_json()["joined_how"] == "collected"
-    assert c.post("/online/api/shop/leave", headers=h).get_json()["ok"]
-    with nz["app"].app_context():
-        assert M.site(get_db()) is None
-        assert M.waiting(get_db())[0] == 2, "nothing unsent is lost when the PC stops sending (stock figures from each join)"
-
-
 # ---------------------------------------------------------------- the same reports as the POS (and the vectors)
 def test_reports_from_events_match_pos_insights_exactly(nz):
     join(nz)

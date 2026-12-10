@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% block title %}Email{% endblock %}
 {% import "_list.html" as ls %}
 {% block content %}
-<div class="head"><div><h1>Email</h1><p class="sub">Invoices, quotes{{ ', statements and booking reminders' if bookings_enabled() else ' and statements' }} are sent from your own email account.</p></div></div>
+<div class="head"><div><h1>Email</h1><p class="sub">Invoices, quotes and statements are sent from your own email account.</p></div></div>
 <form method="post" class="card"><h3>Your email server (SMTP)</h3><div class="fields">
 <div><label for="smtp_host">Server</label><input id="smtp_host" name="smtp_host" value="{{ c.smtp_host or '' }}" placeholder="smtp.office365.com"></div>
 <div><label for="smtp_port">Port</label><input id="smtp_port" name="smtp_port" value="{{ c.smtp_port or '' }}" placeholder="587"></div>

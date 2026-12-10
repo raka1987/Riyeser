@@ -41,10 +41,6 @@ def target_level(item):
     return max((item["reorder_level"] or 0) * 2, (item["reorder_level"] or 0) + 1)
 
 
-def suggested_qty(item, coming=0):
-    return max(math.ceil(target_level(item) - item["qty_on_hand"] - (coming or 0) - 1e-9), 0)
-
-
 def low_stock(db, limit=None, location_id=None, at_most=None, cats=None, ids=None):
     """Stocked items at or below their reorder level, with what's on order, a suggested order and a supplier.
     With a location: what's at that location, against that location's own levels where it has them (else the

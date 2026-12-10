@@ -183,7 +183,7 @@ def test_logo_survives_backup_and_restore(client, app, tmp_path, monkeypatch):
 
 
 def test_setup_link_is_in_every_programs_setup(tmp_path, monkeypatch):
-    for edition in ("basics", "plus", "pos", "invoices", "bookings", "estimate"):
+    for edition in ("basics", "plus", "pos", "invoices"):
         monkeypatch.setenv("RIYESER_APP_EDITION", edition)
         app = create_app({"TESTING": True, "DATABASE": str(tmp_path / f"{edition}.db")})
         with app.app_context():
@@ -243,12 +243,6 @@ def test_payslip_and_job_sheet_pdfs_are_branded(client, app):
     assert _images(reader) == 1 and "ABN 51 824 753 556" in text and "Payroll questions: ask Mere." in text
     html = client.get(f"/payroll/payslip/{sid}").get_data(as_text=True)
     assert 'class="bh-logo"' in html and "ABN 51 824 753 556" in html and "Payroll questions" in html
-    from riyeser.jobsite import job_sheet_pdf
-    with app.app_context():
-        db = get_db()
-        jid = db.execute("INSERT INTO booking_jobs (title) VALUES ('Oven service')").lastrowid
-        reader, text = _pdf(job_sheet_pdf(db, jid))
-    assert _images(reader) == 1 and "Coral Coast Bakehouse" in text and "Running late? Call us." in text
 
 
 def test_html_documents_carry_the_branding(client, app):
@@ -279,26 +273,6 @@ def test_pos_receipt_80_and_58mm(tmp_path, monkeypatch):
     with app.app_context():
         mono = B.business_brand(get_db())["logo_mono_uri"]
     assert mono in r80
-
-
-@pytest.mark.usefixtures("bookings_in_other_programs")
-def test_booking_confirmation_page_and_email(client, app, monkeypatch):
-    _upload(client, logo_png())
-    with app.app_context():
-        db = get_db()
-        cid = db.execute("INSERT INTO contacts (kind, name, email) VALUES ('customer','Ana Vula','ana@example.com')").lastrowid
-        bid = db.execute("INSERT INTO bookings (contact_id, starts_at, minutes, title) VALUES (?,?,60,'Cake tasting')",
-                         (cid, "2099-03-04 10:00")).lastrowid
-        db.execute("UPDATE company SET smtp_host='smtp.example.com', smtp_from='hello@coral.example'")
-        db.commit()
-    html = client.get(f"/bookings/{bid}/confirmation").get_data(as_text=True)
-    assert "Booking confirmation" in html and 'class="bh-logo"' in html and "Running late? Call us." in html
-    sent = _fake_smtp(monkeypatch)
-    client.post(f"/bookings/{bid}/confirm-email")
-    assert len(sent) == 1
-    m = sent[0]
-    assert m["Subject"].startswith("Booking confirmed: Cake tasting")
-    _assert_branded_email(m, "Running late? Call us.")
 
 
 def _fake_smtp(monkeypatch):

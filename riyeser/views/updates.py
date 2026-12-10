@@ -6,7 +6,7 @@ from .. import __version__
 from .. import program_updates as pu
 from .help import bp   # under Help (/help/updates): every app's own screens already include Help
 
-PRODUCTS = ("basic", "enterprise", "pos", "invoices", "bookings", "estimate")
+PRODUCTS = ("basic", "enterprise", "pos", "invoices")
 
 
 def this_program():
@@ -16,8 +16,8 @@ def this_program():
     p = app_product() or ((g.get("company") or {}).get("edition")) or "enterprise"
     if p not in PRODUCTS:
         p = "enterprise"
-    name = {"pos": dbmod.POS_APP, "invoices": dbmod.INVOICES_APP, "bookings": dbmod.BOOKINGS_APP,
-            "estimate": dbmod.ESTIMATE_APP}.get(p, dbmod.EDITIONS.get(p, {"app": "Riyeser Accounting"}))["app"]
+    name = {"pos": dbmod.POS_APP, "invoices": dbmod.INVOICES_APP}.get(
+        p, dbmod.EDITIONS.get(p, {"app": "Riyeser Accounting"}))["app"]
     return name, p
 
 
