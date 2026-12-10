@@ -1820,7 +1820,7 @@
 
   // ------------------------------------------------------------------ Signups and onboarding
   const STAGES = [['signed_up', 'Signed up'], ['email_verified', 'Email verified'], ['trial', 'Trial'], ['set_up', 'Set up'], ['activated', 'Activated']];
-  const BLOCK = { email_verified: 'Waiting for them to confirm their email', trial: 'No trial running: unlock a program', set_up: 'No PC linked yet: help them install Riyeser Central', activated: 'No program used yet on a linked PC' };
+  const BLOCK = { email_verified: 'Waiting for them to confirm their email', trial: 'No trial running: unlock a program', set_up: 'No PC linked yet: help them install Invoices or POS', activated: 'No program used yet on a linked PC' };
   const stagesOf = (x) => ({ signed_up: true, email_verified: !!x.email_verified, trial: !!(x.on_trial || x.paying), set_up: !!x.pc_linked, activated: !!(x.program_used || x.paying) });
   async function signups() {
     S.sd = S.sd || 30;
@@ -2179,9 +2179,14 @@
   const CPTABS = [['overview', 'Overview'], ['programs', 'Programs'], ['pcs', 'PCs & programs'], ['people', 'People'], ['conversations', 'Conversations'],
     ['money', 'Money'], ['history', 'History'], ['link', 'Link']];
   // Free programs (Riyeser Link Chat is a paid program since pricing v2: it's the 'calls' row in the paid list)
-  const FREE_PROGRAMS = [['central', 'Riyeser Central'], ['invoices', 'Invoices'], ['pdf', 'PDF Plus'], ['desk', 'Documents']];
+  // Owner, 9 Dec 2026: Central, PDF Plus and Documents were deleted and Invoices is a paid product, so none are free now.
+  const FREE_PROGRAMS = [];
+  // The programs a PC can still report (riyeser_live_products() in team-chat.sql); anything else is what Riyeser Central
+  // sent before the other programs were deleted (9 Dec 2026), and isn't shown.
+  const LIVE_APPS = ['invoices', 'pos'];
+  const liveProgs = (d) => (d.programs || []).filter((x) => LIVE_APPS.includes(x.id));
   // Riyeser Central's name for each program (desktop/src/central/updates.js)
-  const MOD_APP = { basic: 'accounting-basics', plus: 'accounting', payroll: 'payroll', pos: 'pos', bookings: 'bookings', as_built: 'services', calls: 'team', estimate: 'estimate' };
+  const MOD_APP = { invoices: 'invoices', basic: 'accounting-basics', plus: 'accounting', payroll: 'payroll', pos: 'pos', bookings: 'bookings', as_built: 'services', calls: 'team', estimate: 'estimate' };
   const APP_NAME = { central: 'Central', 'accounting-basics': 'Accounting Basics', accounting: 'Accounting Plus', payroll: 'Payroll', pos: 'POS', bookings: 'Bookings',
     services: 'As Built', team: 'Riyeser Link Chat', linkoffice: 'Link Office', invoices: 'Invoices', pdf: 'PDF Plus', desk: 'Documents', estimate: 'Estimate' };
   const QWHY_PAID = [['payment', 'Payment received'], ['customer_asked', 'The customer asked'], ['non_payment', 'Not paid'], ['correction', 'Fixing a mistake'], ['other', 'Other']];
@@ -2190,8 +2195,12 @@
   const isoDay = (d) => new Date(d).toISOString().slice(0, 10);
   const plusDays = (d, n) => isoDay(new Date(String(d).slice(0, 10) + 'T00:00:00Z').getTime() + n * 864e5);
   const today = () => isoDay(Date.now());
-  const modState = (v) => (v.status === 'active' ? ['Paid', 'ok'] : v.status === 'trial' ? ['Trial', v.days_left <= 14 ? 'warn' : ''] : v.status === 'cancelled' ? ['Cancelled', v.active ? 'warn' : 'bad']
+  const modState = (v) => (v.status === 'available' ? ['Not started', ''] : v.status === 'active' ? ['Paid', 'ok'] : v.status === 'trial' ? ['Trial', v.days_left <= 14 ? 'warn' : ''] : v.status === 'cancelled' ? ['Cancelled', v.active ? 'warn' : 'bad']
     : v.status === 'closed' ? ['Business closed', 'bad'] : ['Ended', 'bad']);
+  // days to a date, counted on this computer's calendar (the database counts in UTC: a day out in Fiji before noon)
+  const daysTo = (d, fallback) => { if (!d) return fallback; const a = new Date(String(d).slice(0, 10) + 'T00:00:00'); const b = new Date(); b.setHours(0, 0, 0, 0);
+    return Math.round((a - b) / 864e5); };
+  const leftOf = (v) => (v.active ? daysTo(untilOf(v), v.days_left) : v.days_left);
   const trialish = (v) => v.status === 'trial' || (v.status === 'ended' && !v.paid_until);
 
   function openCompany(id, tab) {
@@ -2224,7 +2233,6 @@
     if (c.tickets_open) out.push([c.tickets_overdue ? 'bad' : 'warn', `${c.tickets_open} open ticket${c.tickets_open === 1 ? '' : 's'}${c.tickets_overdue ? ` · ${c.tickets_overdue} overdue` : ''}`]);
     const fu = (c.notes || []).filter((n) => n.follow_up && !n.follow_up_done_at && n.follow_up <= today()).length; if (fu) out.push(['warn', `Follow-up due`]);
     const rw = (((c.extra || {}).refunds) || []).filter((f) => ['submitted', 'reviewing'].includes(f.status)).length; if (rw) out.push(['warn', `${rw} refund${rw === 1 ? '' : 's'} waiting`]);
-    if (linkOffline(S.cpLink)) out.push(['bad', 'Link Office offline']);
     if (!out.length) out.push(['ok', 'All good']);
     return out.map(([cl, l]) => `<span class="pill ${cl}">${esc(l)}</span>`).join('');
   }
@@ -2232,9 +2240,12 @@
     const L = c.licence; if (!L) return '';
     const shown = MODULES.filter(([m]) => showMod(c, m));
     const by = (st) => shown.filter(([m]) => L.modules[m].status === st).map(([, n]) => n);
-    const paid = by('active'); const trial = by('trial'); const soon = shown.map(([m]) => L.modules[m]).filter((v) => v.status === 'trial').map((v) => v.days_left);
-    return `<div class="cpplan"><b>${paid.length ? `Paid: ${esc(paid.join(', '))}` : 'Nothing paid yet'}</b>${trial.length ? ` · Trial: ${trial.length === shown.length ? 'every program' : esc(trial.join(', '))} (${Math.min(...soon)} days left)` : ''}
-      ${c.monthly != null ? ` · <span title="List price estimate until payments are connected">${money(c.monthly)} a month (estimate)</span>` : ''}${L.seats ? ` · ${L.seats.used} people (${L.seats.included} included in each program${L.seats.extra ? `, ${L.seats.extra} extra set` : ''})` : ''}</div>`;
+    const paid = by('active'); const trial = by('trial'); const soon = shown.map(([m]) => L.modules[m]).filter((v) => v.status === 'trial').map(leftOf);
+    // cancelled but still working to the end of what was paid: say so, not "Nothing paid yet"
+    const ending = shown.filter(([m]) => L.modules[m].status === 'cancelled' && L.modules[m].active).map(([m, n]) => `${n} until ${day(L.modules[m].paid_until)}`);
+    const head = paid.length ? `Paid: ${esc(paid.join(', '))}` : ending.length ? 'Cancelled, still working' : 'Nothing paid yet';
+    return `<div class="cpplan"><b>${head}</b>${ending.length ? ` · ${esc(ending.join(', '))}` : ''}${trial.length ? ` · Trial: ${trial.length === shown.length ? 'every program' : esc(trial.join(', '))} (${Math.min(...soon)} days left)` : ''}
+      ${c.monthly != null ? ` · <span title="List price estimate until payments are connected">${money(c.monthly)} a month (estimate)</span>` : ''}${L.seats ? ` · ${L.seats.used} ${L.seats.used === 1 ? 'person' : 'people'} (${L.seats.included} included in each program${L.seats.extra ? `, ${L.seats.extra} extra set` : ''})` : ''}</div>`;
   }
   function drawCompany() {
     const c = S.cp; const p = c.profile; const o = c.owner || {}; const id = p.id || S.cpId; const open = !p.status || p.status === 'active';
@@ -2351,16 +2362,16 @@
   // A PC HQ counts: not replaced by a newer link of the same PC (Central's Fresh start), and seen in the last 60 days.
   // The database says so (active); for an older database, worked out the same way here.
   const pcActive = (d) => (d.active != null ? !!d.active : !d.retired_at && !!d.last_seen && daysSince(d.last_seen) <= 60);
-  const pcHas = (app) => (d) => (d.programs || []).some((x) => x.id === app);
+  const pcHas = (app) => (d) => liveProgs(d).some((x) => x.id === app);
   // "today", "yesterday", "3 days ago" (calendar days)
   const seenWords = (t) => { if (!t) return 'never'; const a = new Date(t); const b = new Date(); a.setHours(0, 0, 0, 0); b.setHours(0, 0, 0, 0);
     const n = Math.round((b - a) / 864e5); return n <= 0 ? 'today' : n === 1 ? 'yesterday' : `${num(n)} days ago`; };
-  const pcProgs = (d, app) => (d.programs ? `<div class="progs">${d.programs.filter((x) => x.id !== 'central').map((x) => `<span class="prog${x.id === app ? ' on' : ''}">${esc(APP_NAME[x.id] || x.id)}${x.version ? ` <small>${esc(x.version)}</small>` : ''}</span>`).join('') || '<span class="muted small">Only Central</span>'}</div>`
+  const pcProgs = (d, app) => (d.programs ? `<div class="progs">${liveProgs(d).map((x) => `<span class="prog${x.id === app ? ' on' : ''}">${esc(APP_NAME[x.id] || x.id)}${x.version ? ` <small>${esc(x.version)}</small>` : ''}</span>`).join('') || '<span class="muted small">No Invoices or POS reported yet</span>'}</div>`
     : '<span class="muted small">Programs not reported yet</span>');
   // One PC in a list: its Windows name, who linked it, when it was last seen, and the programs (with versions) it reported.
   const pcLine = (d, app) => `<li><div class="pcl1"><b>${esc(d.name || 'A PC')}</b> <span class="muted">· linked by ${esc(d.person || 'someone who has left')} · seen ${seenWords(d.last_seen)}</span></div>${pcProgs(d, app)}</li>`;
   // The PCs that don't count any more, in one quiet line: "Older PCs (not seen since 6 Nov 2026): Head office PC (linked again since)".
-  const olderLine = (old) => (old.length ? `<p class="muted small oldpcs">Older PCs (not seen since ${day(old.map((d) => d.last_seen).filter(Boolean).sort().pop())}): ${old.map((d) => `${esc(d.name || 'A PC')}${d.retired_at ? ' <span class="nowrap">(linked again since)</span>' : ''}`).join(', ')}</p>` : '');
+  const olderLine = (all) => { const old = all.filter((d) => !d.retired_at); return (old.length ? `<p class="muted small oldpcs">Older PCs (not seen since ${day(old.map((d) => d.last_seen).filter(Boolean).sort().pop())}): ${old.map((d) => `${esc(d.name || 'A PC')}${d.retired_at ? ' <span class="nowrap">(linked again since)</span>' : ''}`).join(', ')}</p>` : ''); };
   // As Built is hidden on the website: only show it when this business has it paid or installed.
   // A program the database doesn't send yet (team-chat.sql not run since it was added) isn't shown.
   const showMod = (c, m) => { const v = c.licence.modules[m]; if (!v) return false; if (m !== 'as_built') return true;
@@ -2383,8 +2394,10 @@
       const paid = vals.filter((v) => v.status === 'active').map((v) => v.paid_until).filter(Boolean).sort();
       const trials = vals.filter((v) => v.status === 'trial').map((v) => v.trial_ends).filter(Boolean).sort();
       if (paid.length) out.push(`Paid until <b>${day(paid[0])}</b> <span class="muted">(marked paid in HQ; no online payment)</span>`);
-      else if (trials.length) out.push(`On free trial · ends <b>${day(trials[0])}</b>`);
-      else out.push('No paid programs and no trial running');
+      const ending = vals.filter((v) => v.status === 'cancelled' && v.active).map((v) => v.paid_until).filter(Boolean).sort();
+      if (!paid.length && trials.length) out.push(`On free trial · ends <b>${day(trials[0])}</b>`);
+      if (!paid.length && ending.length) out.push(`Cancelled · still works until <b>${day(ending[ending.length - 1])}</b>, then stops`);
+      if (!paid.length && !trials.length && !ending.length) out.push('No paid programs and no trial running');
     }
     return out;
   }
@@ -2403,7 +2416,8 @@
     const vals = rows.map(([m]) => L.modules[m]);
     const nPaid = vals.filter((v) => v.status === 'active').length; const nTrial = vals.filter((v) => v.status === 'trial').length;
     const nEnded = vals.filter((v) => ['ended', 'cancelled'].includes(v.status) && !v.active).length;
-    const counts = [`${nPaid} paid`, `${nTrial} on trial`, nEnded ? `${nEnded} ended` : ''].filter(Boolean).join(' · ');
+    const nEnding = vals.filter((v) => v.status === 'cancelled' && v.active).length;
+    const counts = [`${nPaid} paid`, `${nTrial} on trial`, nEnding ? `${nEnding} cancelled (still working)` : '', nEnded ? `${nEnded} ended` : ''].filter(Boolean).join(' · ');
     const freePcs = reported ? pcs.filter((d) => (d.programs || []).some((x) => FREE_PROGRAMS.some(([a]) => a === x.id))).length : null;   // active PCs only
     return `<div class="card progsum" id="progSum"><div class="psmain"><h3>Plan</h3>${planWords(c).map((l) => `<p class="psline">${l}</p>`).join('')}
         <p class="pscount" id="progCounts">${counts}</p></div>
@@ -2412,11 +2426,11 @@
       <table class="tbl lic progtbl"><tr><th>Program</th><th>Status</th><th>Until</th><th>Installed on</th>${open && manage ? '<th class="r"></th>' : ''}</tr>
       ${rows.map(([m, name]) => { const v = L.modules[m]; const [lbl, cl] = modState(v); const until = untilOf(v);
         return `<tr data-mod="${m}"><td><b>${name}</b></td><td><span class="pill${cl ? ' ' + cl : ''}">${lbl}</span>${v.status === 'cancelled' && v.active ? '<small>works until the end</small>' : ''}</td>
-          <td class="nowrap">${until ? `Until ${day(until)}${v.active && v.days_left != null ? `<small>${v.days_left <= 0 ? 'ends today' : `${num(v.days_left)} day${v.days_left === 1 ? '' : 's'} left`}</small>` : ''}` : '<span class="muted">—</span>'}</td>
+          <td class="nowrap">${until ? `Until ${day(until)}${v.active && leftOf(v) != null ? `<small>${leftOf(v) <= 0 ? 'ends today' : `${num(leftOf(v))} day${leftOf(v) === 1 ? '' : 's'} left`}</small>` : ''}` : '<span class="muted">—</span>'}</td>
           <td>${pcsCell(MOD_APP[m])}</td>${open && manage ? `<td class="r"><button class="btn sm" data-manage="${m}">Manage</button></td>` : ''}</tr>${pcsRow(MOD_APP[m], open && manage ? 5 : 4)}`; }).join('')}</table>
-      <details class="freeprogs" id="freeProgs"><summary><span class="muted">Free programs:</span> ${FREE_PROGRAMS.map(([, n]) => n).join(', ')}${freePcs != null ? ` · <span class="muted">installed on ${pcsText(freePcs).replace('Not installed', 'no PCs yet')}</span>` : ''}</summary>
-        <table class="tbl"><tr><th>Program</th><th>Installed on</th></tr>${FREE_PROGRAMS.map(([app, name]) => `<tr class="free"><td>${name}</td><td>${pcsCell(app)}</td></tr>${pcsRow(app, 2)}`).join('')}</table></details>
-      <p class="muted small progfoot">${!reported ? '"Installed on" fills in once their PCs run Riyeser Central 1.8.1 or later. ' : ''}Changes reach the business's PCs the next time Riyeser Central checks in (at start-up and daily).${grant ? ` Free time up to ${lim} days applies straight away; more goes to Approvals.` : ''}</p></div>
+      ${FREE_PROGRAMS.length ? `<details class="freeprogs" id="freeProgs"><summary><span class="muted">Free programs:</span> ${FREE_PROGRAMS.map(([, n]) => n).join(', ')}${freePcs != null ? ` · <span class="muted">installed on ${pcsText(freePcs).replace('Not installed', 'no PCs yet')}</span>` : ''}</summary>
+        <table class="tbl"><tr><th>Program</th><th>Installed on</th></tr>${FREE_PROGRAMS.map(([app, name]) => `<tr class="free"><td>${name}</td><td>${pcsCell(app)}</td></tr>${pcsRow(app, 2)}`).join('')}</table></details>` : ''}
+      <p class="muted small progfoot">${!reported ? '"Installed on" fills in once someone logs in to Invoices or POS on their PC. ' : ''}Changes reach the business's PCs the next time Invoices or POS checks its plan (when it starts, then every 12 hours).${grant ? ` Free time up to ${lim} days applies straight away; more goes to Approvals.` : ''}</p></div>
       <div class="card" style="margin-top:14px"><h3>Plan settings</h3><form id="plan" class="grid g3 planf">
         <label class="f"><span>Extra users <small class="muted">(${L.seats.used} people now; ${L.seats.included} included in each plan, then US$${PRICE.extra_user} each per plan)</small></span><input type="number" min="0" name="users" value="${L.seats.extra}"${manage ? '' : ' disabled'}></label>
         <label class="f"><span>Extra companies</span><input type="number" min="0" name="cos" value="${L.extra_companies}"${manage ? '' : ' disabled'}></label>
@@ -2448,7 +2462,7 @@
     const canExtend = grant && (trialish(v) || v.status === 'active');
     const canUnlock = (grant && trialish(v) && !(v.status === 'trial' && v.days_left >= 30)) || (manage && !trialish(v) && v.status !== 'active');
     const row = (title, note, btns) => `<div class="mgrow"><div><b>${title}</b><small>${note}</small></div><div class="mgbtns">${btns}</div></div>`;
-    dlg(`<h3>Manage ${esc(name)}</h3><p class="mgnow"><span class="pill${cl ? ' ' + cl : ''}">${lbl}</span> ${until ? `until <b>${day(until)}</b>` : ''}${v.active && v.days_left != null ? ` <span class="muted">· ${num(v.days_left)} days left</span>` : ''}</p>
+    dlg(`<h3>Manage ${esc(name)}</h3><p class="mgnow"><span class="pill${cl ? ' ' + cl : ''}">${lbl}</span> ${until ? `until <b>${day(until)}</b>` : ''}${v.active && leftOf(v) != null ? ` <span class="muted">· ${num(leftOf(v))} days left</span>` : ''}</p>
       <div class="mglist" id="mgl">
       ${canExtend ? row('Add free time', `From ${day(from)}. Up to ${lim} days applies straight away; more goes to Approvals.`,
         [7, 30, 90].map((n) => `<button class="btn sm${n > lim ? ' over' : ''}" data-q="extend" data-days="${n}">+${n} days</button>`).join('')
@@ -2531,15 +2545,19 @@
   }
 
   // --- PCs & programs
+  // Remote fixes went through Riyeser Central, which isn't used any more (9 Dec 2026): Invoices and POS can't answer them
+  // yet, so the Fix… buttons and their card are off until a program can (the code stays).
+  const REMOTE_FIX_ON = globalThis.__RIYESER_REMOTE_FIX === true;
   function tabPcs(c) {
+    const fix = REMOTE_FIX_ON && can('support.remote_fix');
     const pcs = (c.pcs || []).filter(pcActive); const older = (c.pcs || []).filter((d) => !pcActive(d));
-    return `<div class="card scroll" id="pcsCard"><h3>Linked PCs <small>· ${pcs.length}</small></h3>${pcs.length ? `<table class="tbl" id="pcsTbl"><tr><th>PC</th><th>Person</th><th>Central</th><th>Last seen</th><th>Riyeser programs installed</th>${can('support.remote_fix') ? '<th></th>' : ''}</tr>
+    return `<div class="card scroll" id="pcsCard"><h3>Linked PCs <small>· ${pcs.length}</small></h3>${pcs.length ? `<table class="tbl" id="pcsTbl"><tr><th>PC</th><th>Person</th><th>Last seen</th><th>Riyeser programs</th>${fix ? '<th></th>' : ''}</tr>
       ${pcs.map((d) => `<tr><td><b>${esc(d.name || 'A PC')}</b><small>${esc(d.platform === 'win32' ? 'Windows' : d.platform || '')}${d.linked_at ? ` · linked ${day(d.linked_at)}` : ''}</small></td><td>${esc(d.person || '')}</td>
-        <td class="nowrap">${esc(d.version || '?')}</td><td>${ago(d.last_seen)}</td>
-        <td>${d.programs ? `<div class="progs">${d.programs.filter((x) => x.id !== 'central').map((x) => `<span class="prog">${esc(APP_NAME[x.id] || x.id)}${x.version ? ` <small>${esc(x.version)}</small>` : ''}</span>`).join('') || '<span class="muted small">Only Central</span>'}</div>${d.programs_at ? `<small>as of ${ago(d.programs_at)}</small>` : ''}`
-          : '<span class="muted small">Not reported yet (Riyeser Central 1.8.1 sends this)</span>'}</td>${can('support.remote_fix') ? `<td>${d.id && !c.old ? `<button class="btn sm" data-rfix="${esc(d.id)}">Fix…</button>` : ''}</td>` : ''}</tr>`).join('')}</table>` : `<p class="muted small">${older.length ? 'No PCs seen in the last 60 days.' : 'No PCs linked yet.'}</p>`}
+        <td>${ago(d.last_seen)}</td>
+        <td>${liveProgs(d).length ? `<div class="progs">${liveProgs(d).map((x) => `<span class="prog">${esc(APP_NAME[x.id] || x.id)}${x.version ? ` <small>${esc(x.version)}</small>` : ''}</span>`).join('')}</div><small>as of ${ago(liveProgs(d).map((x) => x.at).filter(Boolean).sort().pop() || d.programs_at)}</small>`
+          : '<span class="muted small">Not reported yet (Invoices and POS send this when someone logs in)</span>'}</td>${fix ? `<td>${d.id && !c.old ? `<button class="btn sm" data-rfix="${esc(d.id)}">Fix…</button>` : ''}</td>` : ''}</tr>`).join('')}</table>` : `<p class="muted small">${older.length ? 'No PCs seen in the last 60 days.' : 'No PCs linked yet.'}</p>`}
       ${older.length ? `<div id="olderPcs">${olderLine(older)}</div>` : ''}</div>
-      ${can('support.remote_fix') && !c.old ? '<div class="card" style="margin-top:14px" id="rfixCard"><h3>Fixes asked on these PCs</h3><div id="rfixList"><p class="muted small">Loading…</p></div></div>' : ''}
+      ${fix && !c.old ? '<div class="card" style="margin-top:14px" id="rfixCard"><h3>Fixes asked on these PCs</h3><div id="rfixList"><p class="muted small">Loading…</p></div></div>' : ''}
       ${can('shops.link_help') && !c.old ? '<div class="card" style="margin-top:14px" id="lnkCard"><h3>Link a PC to a shop</h3><p class="muted small">For a customer who can\'t link a new PC: make a one-time invite code for a branch (read it out, or email it), then accept their PC by typing the 4 numbers it shows.</p><div id="lnkBox"><p class="muted small">Loading…</p></div></div>' : ''}
       <div class="card" style="margin-top:14px"><h3>Branches</h3>${(c.branches || []).map((b) => `<div class="small">${esc(b.name)} <span class="muted">· ${b.extension || ''} · ${b.people} people</span></div>`).join('') || '<p class="muted small">None.</p>'}</div>`;
   }

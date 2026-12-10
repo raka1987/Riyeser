@@ -2562,7 +2562,7 @@
   function ccCtx() {
     const d = S.ccData || {};
     return { host: 'web', chat: true, admin: isAdmin() && Mgmt.open(), viewer: canShops() && Mgmt.open(), perms: (S.myAccess || {}).perms || null, accessRole: (S.myAccess || {}).role || '', owner: isOwner(), biz: true, online: navigator.onLine !== false && [d.devs, d.lic, d.hist].some((x) => x != null), loading: !S.ccData || S.ccData.ws !== S.team.id, locked: true,
-      shops: !!(d.shops && (d.shops.sites || []).length), pos: (S.homeProducts || []).some((p) => p.module === 'pos' && ['trial', 'active'].includes(p.status)), prices: { ...PRICE, ...Object.fromEntries(PLANS.flatMap((p) => p.mods.map((m) => [m, planPrice(p.id)]))) }, now: Date.now(), demo: DEMO, tools: mgToolsHtml(), notice: mgNoticeHtml() };
+      shops: !!(d.shops && (d.shops.sites || []).length), pos: (S.homeProducts || []).some((p) => p.module === 'pos' && (['trial', 'active'].includes(p.status) || (p.status === 'cancelled' && p.active))), prices: { ...PRICE, ...Object.fromEntries(PLANS.flatMap((p) => p.mods.map((m) => [m, planPrice(p.id)]))) }, now: Date.now(), demo: DEMO, tools: mgToolsHtml(), notice: mgNoticeHtml() };
   }
   function ccModel() {
     const d = S.ccData || {}; const t = S.team; const me = personOf(S.user.id) || {}; const arr = (x) => (Array.isArray(x) ? x : null);
