@@ -26,6 +26,7 @@ import platform
 import secrets
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 from . import multishop as M
@@ -64,6 +65,15 @@ class Online:
         body = json.dumps(args).encode("utf-8")
         req = urllib.request.Request(f"{self.url}/rest/v1/rpc/{fn}", data=body, method="POST", headers={
             "apikey": self.key, "Authorization": f"Bearer {token or self.key}", "Content-Type": "application/json"})
+        return self._send(req)
+
+    def select(self, table, params, token=None):
+        """GET /rest/v1/<table>?<params> as the signed-in person (the table's row rules decide what comes back)."""
+        req = urllib.request.Request(f"{self.url}/rest/v1/{table}?{urllib.parse.urlencode(params)}", method="GET", headers={
+            "apikey": self.key, "Authorization": f"Bearer {token or self.key}", "Accept": "application/json"})
+        return self._send(req) or []
+
+    def _send(self, req):
         try:
             with self.opener(req, timeout=self.timeout) as r:
                 text = r.read().decode("utf-8")
@@ -313,6 +323,105 @@ def invite(db, online, code, asked_name=""):
     from .db import audit
     audit(db, "shop_link_ask", f"Used an invite code to ask {r.get('business') or 'head office'} to link this PC to {s.get('name') or 'its branch'}")
     return dict(ok=True, request=_get(db, "link_request"))
+
+
+# ---------------------------------------------------------------- or: online reports for a business with one shop (owner, 11 Dec 2026)
+# A café or shop with no head office shouldn't need link codes to see its takings online. An owner or admin, signed in
+# with their Riyeser account on the till, presses one button: the business's shop is made online (or the one it already
+# has is used, for a second till), this PC is joined to it as a till and collects its own key once, then the usual test
+# and first sync. Only the server's existing doors are used (site_save, site_device_join: owner or admin with two-step
+# sign-in, checked there). A business that already has several shops, a warehouse or head office uses the codes above,
+# so head office still says which branch a PC is.
+QUICK_FRIENDLY = {
+    "not_linked": "This PC isn't linked to a Riyeser business yet",
+    "several": "Your business already has more than one shop",
+    "not_allowed": "Only the owner or an admin can turn this on",
+    "offline": "Riyeser online isn't reachable right now",
+    "refused": "Riyeser online didn't turn it on",
+}
+
+
+def shop_code(name):
+    """'Bula Café Suva' -> 'BULACA': the shop's short code online (2 to 8 capitals or digits)."""
+    raw = "".join(ch for ch in str(name or "").upper() if ch.isascii() and ch.isalnum())
+    return raw[:6] if len(raw) >= 2 else "SHOP"
+
+
+def _tz(db):
+    """The company's time zone when Riyeser online will take it (site_save's rule), else None (the PC's clock)."""
+    import re
+    try:
+        from .biz_time import default_timezone
+        z = default_timezone(db)
+    except Exception:  # noqa: BLE001
+        return None
+    return z if isinstance(z, str) and len(z) <= 60 and re.fullmatch(r"[A-Za-z_]+(/[A-Za-z_+-]+)*", z) else None
+
+
+def quick_start(db, online, token, who="", path=None, business=None, transport=None):
+    """Turn on online reports for a one-shop business from this PC. Returns {'ok': True, 'made': bool, 'site'} or
+    {'ok': False, 'kind', 'title', 'message'}. Nothing changes on this PC unless the server joined it."""
+    if business is None:
+        from .password_reset import linked_business
+        business = linked_business()
+    if not business or not business.get("workspace_id"):
+        return dict(ok=False, kind="not_linked", title=QUICK_FRIENDLY["not_linked"],
+                    message="Log in to this program with your Riyeser account first (it links the PC to your business), then try again.")
+    ws, name = business["workspace_id"], (business.get("name") or "").strip()
+    from .account import device_id
+    dev = device_id()
+    why = f"Online reports turned on from {program_name()} on {pc_name()}"
+    made = False
+    try:
+        # this PC is one of the business's PCs (the program's sign-in does this too; again here is harmless)
+        online.rpc("link_device", {"ws": ws, "device": dev, "device_name": pc_name(), "platform": "win32" if os.name == "nt" else os.name,
+                                   "app_version": ""}, token=token)
+        sites = online.select("sites", {"select": "id,code,name,kind", "workspace_id": f"eq.{ws}", "active": "is.true"}, token=token)
+        shops = [s for s in sites if s.get("kind") == "shop"]
+        if len(sites) > 1 or (sites and not shops):
+            return dict(ok=False, kind="several", title=QUICK_FRIENDLY["several"],
+                        message="So head office says which branch this PC belongs to, use an invite code or head office’s link code below.")
+        if shops:
+            site_id = shops[0]["id"]       # a second till at the same shop
+        else:
+            code, site_id = shop_code(name), None
+            for n in range(6):             # a switched-off shop may still hold the code
+                try:
+                    site_id = online.rpc("site_save", {"ws": ws, "site": None, "code": code if n == 0 else f"{code[:7]}{n + 1}",
+                                                       "name": (name or "My shop")[:60], "kind": "shop", "timezone": _tz(db),
+                                                       "day_end": "midnight", "company_name": None, "why": why}, token=token)
+                    break
+                except Refused as e:
+                    if "already has the code" not in str(e):
+                        raise
+            if not site_id:
+                return dict(ok=False, kind="refused", title=QUICK_FRIENDLY["refused"], message="Couldn’t find a free shop code. Add the shop in the Control centre (Shops → Shops & PCs).")
+            made = True
+        d = online.rpc("site_device_join", {"ws": ws, "device": dev, "site": site_id, "role": "till", "this_pc": True}, token=token) or {}
+    except Offline:
+        return dict(ok=False, kind="offline", title=QUICK_FRIENDLY["offline"],
+                    message="This PC can't reach Riyeser online. Check the internet and try again. Selling carries on as normal.")
+    except Refused as e:
+        msg = str(e)
+        if msg.startswith("Only an owner or an admin") or "log-in has run out" in msg:
+            return dict(ok=False, kind="not_allowed", title=QUICK_FRIENDLY["not_allowed"],
+                        message="Log in with the owner’s or an admin’s Riyeser account, then try again.")
+        return dict(ok=False, kind="refused", title=QUICK_FRIENDLY["refused"], message=msg)
+    if not d.get("token"):
+        return dict(ok=False, kind="refused", title=QUICK_FRIENDLY["refused"], message="Riyeser online didn’t send this PC its key. Try again in a minute.")
+    M.join(db, d)
+    M.state_put(db, "joined_how", "quick")
+    for k in ("link_call", "link_request", "link_secret"):
+        M.state_put(db, k, None)
+    from datetime import datetime, timezone
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    _put(db, "link_info", {"business": name, "accepted_name": who or None, "accepted_at": now, "since": now, "quick": True, "made": made})
+    from .db import audit
+    site = (d.get("site") or {}).get("name") or name
+    audit(db, "shop_quick_start", f"Turned on online reports: {'made' if made else 'joined'} {site} online, this PC as a till")
+    db.commit()
+    test(db, online, path, transport)
+    return dict(ok=True, made=made, site=site)
 
 
 # ---------------------------------------------------------------- 3. waiting: the quiet check, cancel
