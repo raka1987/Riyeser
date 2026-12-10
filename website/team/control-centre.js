@@ -863,6 +863,8 @@
   const longDay = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' });
   const hourLabel = (h) => `${(h % 12) || 12} ${h < 12 ? 'am' : 'pm'}`;
   const shopsOf = (sh) => (sh.sites || []).filter((s) => s.kind === 'shop');
+  /** The business's one shop, when it has exactly one and no warehouse or head office; else null. */
+  const onlyShop = (sh) => ((sh.sites || []).length === 1 && shopsOf(sh).length === 1 ? shopsOf(sh)[0] : null);
   const colourOf = (sh, id) => { const i = (sh.sites || []).findIndex((s) => s.id === id); return SHOP_COLOURS[(i < 0 ? 0 : i) % SHOP_COLOURS.length]; };
   const swatch = (c) => `<i class="cc-sh-dot" style="background:${c}"></i>`;
 
@@ -1015,6 +1017,8 @@
         ${sh.viewing ? '' : `<div class="cc-frow">${btn(`${ic('plus')} Set up shops`, 'data-cc-tab="pcs"')}</div>`}</div>`;
     }
     if (tab === 'today' && state.shop && (sh.sites || []).some((s) => s.id === state.shop)) return shopDrill(sh, model, ctx, state, tw, tabs, viewing);
+    // one shop (a café or shop with no head office, owner 11 Dec 2026): Today is that shop's own page, no "All shops"
+    if (tab === 'today' && onlyShop(sh)) return shopDrill(sh, model, ctx, { ...state, shop: onlyShop(sh).id }, tw, tabs, viewing);
     const body = { today: shopsToday, reports: shopsReports, stock: shopsStock, pcs: shopsPcs, sync: shopsSync, requests: shopsRequests }[tab](sh, model, ctx, state, tw);
     return `${body.head}${tabs}${viewing}${body.html}${linkDialog(sh, model, ctx, state)}`;
   }
@@ -1079,7 +1083,7 @@
     const best = shopReport((sh.events || []).filter((e) => e.site_id === s.id), 'item', { from: day, to: day }).rows.slice(0, 5);
     const pcs = (sh.devices || []).filter((d) => d.site_id === s.id);
     const low = (sh.stock || []).filter((x) => x.site_id === s.id && x.reorder > 0 && x.qty <= x.reorder);
-    const back = `<button type="button" class="cc-crumb" data-cc-shop="">${ic('back')} All shops</button>`;
+    const back = onlyShop(sh) ? '' : `<button type="button" class="cc-crumb" data-cc-shop="">${ic('back')} All shops</button>`;
     const head = headHtml(s.name, `${esc(s.code)} · ${esc(s.timezone || 'the PC’s own time zone')} · the day ends ${s.day_end === 'till_close' ? 'when the till closes' : 'at midnight'} · ${esc(longDay(day))}`, daySelect(sh, ctx, state));
     return `${back}${head}${tabs}${viewing}
       <div class="cc-stats">${stat('card', usd(f.takings), 'Takings', dayName(day, today).toLowerCase())}${stat('info', usd(f.tax), tw, 'collected')}${stat('refresh', usd(f.refunds), 'Refunds', row ? plural(row.refund_count || 0, 'refund') : 'none')}${stat('grid', String(f.sales), 'Sales', f.sales ? `average ${usd(f.avg)}` : 'none yet')}</div>
@@ -1090,7 +1094,7 @@
   }
   function shopsReports(sh, model, ctx, state, tw) {
     const today = sh.today || isoDay(ctx.now || Date.now()); const from = state.rfrom || addDays(today, -6); const to = state.rto || today;
-    const by = REPORT_BY.some((x) => x[0] === state.rby) ? state.rby : 'shop'; const site = (sh.sites || []).some((s) => s.id === state.rsite) ? state.rsite : '';
+    const by = REPORT_BY.some((x) => x[0] === state.rby) ? state.rby : onlyShop(sh) ? 'item' : 'shop'; const site = (sh.sites || []).some((s) => s.id === state.rsite) ? state.rsite : '';
     const names = Object.fromEntries((sh.sites || []).map((s) => [s.id, s.name]));
     const rep = shopReport(sh.events, by, { site, from, to }, names); const costs = !!sh.costs;
     const outside = sh.eventsFrom && from < sh.eventsFrom;
