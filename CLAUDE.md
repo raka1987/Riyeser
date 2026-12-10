@@ -232,6 +232,20 @@ If a decision here changes, update this file **in the same pull request**.
 - Limits as for joining: 10 wrong codes and 60 calls an hour, 20 requests an hour per account and per code, 50
   waiting per business. Everything goes in `access_audit`. Tests: `website/team/test/shop-linking-test.sql`.
 
+## Stock and products from online (owner, 11 Dec 2026)
+- "This also allows admin to control stock and inventory from backend ... only if they are admin, and we keep a record
+  somewhere when changes or entries are done." Control centre → Shops → **Stock**: Adjust stock (set to a count, or add /
+  take away), Record a delivery (the shop's PC makes the supplier bill), Move stock (between shops), Add a product and
+  Change (name, price, category, reorder level, off sale). **Owner or admin only** (`is_admin`), a reason every time.
+- **The record**: `shop_changes` (team-chat.sql "Stock and products from online"): who, when, why, and what each PC did;
+  never edited or deleted (a trigger refuses it); also in `access_audit`. Shops → **Changes** shows it; a change no PC has
+  started can be cancelled (with a reason).
+- **Online-to-till**: the till collects its shop's changes with its own sync key (`sync_pull`) and answers (`sync_pull_ack`):
+  a shop's change is done once by one of its PCs; a move "in" waits for its "out"; product changes go to every PC
+  joined when they were made. **The online change wins** (owner). On `main`: `riyeser/shop_changes.py` (done whole or not
+  at all, once per company file), `shop_sync.Agent._pull`; the PC's Multi-shop page lists them.
+- Tests: `website/team/test/stock-online-test.sql`, `shops-stock-online-test.js`; on `main` `tests/test_shop_changes.py`.
+
 ## Countries: Australia first, not Fiji-first (owner, 3 Dec 2026)
 - Riyeser is for **Australia, New Zealand, Fiji and other countries**. **Australia is the main country.** Don't write
   Fiji-only wording, defaults or examples (PAYE/FNPF, FJD, Suva) unless the text is specifically about Fiji.

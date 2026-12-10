@@ -48,6 +48,10 @@ do $$ declare extra text; begin
       -- admin with site_device_join); events only for the PC's own shop, at most 200 and 64 KB each; never reads
       -- anything back but the shop's own settings (multishop-test.sql)
       'sync_push',
+      -- stock and products from online (11 Dec 2026): the till collects the changes an owner or admin made for its own
+      -- shop (and the business's product changes) and says how each went, only with its own 64-hex sync key; another
+      -- shop's change or another business's is never given or taken (stock-online-test.sql)
+      'sync_pull', 'sync_pull_ack',
       -- shop linking by code (6 Dec 2026): the PC's own doors. link_request_poll / _cancel / _pickup only with the
       -- request's own secret (32-128 characters; only its SHA-256 is kept, made by the PC when a signed-in person asked):
       -- that request's answer, cancelling it, and its sync key once after an owner or admin accepted it. sync_ping and
