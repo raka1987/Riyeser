@@ -25,7 +25,8 @@
   const APP_SECTIONS = ['applications', 'billing', 'shops'];
   // Shops shows by itself once the business has a shop online (owner, 11 Dec 2026: "make them visible if online"): a
   // POS business that turned on online reports sees its takings even while the other apps stay hidden.
-  const shopsOn = (ctx) => APPS_ON || !!(ctx && ctx.shops);
+  // ...and for a business with POS on trial or paid, so its owner finds where to turn online reports on (11 Dec 2026)
+  const shopsOn = (ctx) => APPS_ON || !!(ctx && (ctx.shops || ctx.pos));
   const SECTIONS = [
     { id: 'overview', label: 'Overview', icon: 'home', tabs: [] },
     // multi-shop step A (owner, 4 Dec 2026): every shop's takings, reports, stock and PCs, view only
@@ -858,7 +859,8 @@
   }
   const SHOP_COLOURS = ['#2563eb', '#0f8f6e', '#c2410c', '#7c3aed', '#0e7490', '#b45309', '#be185d'];
   const dollars = (c) => (Number(c || 0) / 100).toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const usd = (c) => `${Number(c || 0) < 0 ? '−' : ''}US$${dollars(Math.abs(Number(c || 0)))}`;
+  // a shop's own takings, in its own currency (not Riyeser's US$ prices): just the $ sign, as the till shows it
+  const usd = (c) => `${Number(c || 0) < 0 ? '−' : ''}$${dollars(Math.abs(Number(c || 0)))}`;
   const qtyTxt = (q) => Number(q || 0).toLocaleString('en-AU', { maximumFractionDigits: 2 });
   const isoDay = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const addDays = (iso, n) => { const d = new Date(`${iso}T12:00:00`); d.setDate(d.getDate() + n); return isoDay(d); };
@@ -1016,7 +1018,7 @@
     const viewing = sh.viewing ? note(`You’re seeing what <b>${esc(sh.viewing)}</b> sees: ${sh.me.all_shops ? 'every shop' : plural((sh.sites || []).length, 'shop')}, ${sh.costs ? 'with' : 'without'} costs and margins. Riyeser online gives each person only this, whatever the screen.`, 'shield') : '';
     if (!(sh.sites || []).length && tab !== 'pcs' && tab !== 'requests' && tab !== 'changes' && tab !== 'staff') {
       return `${shopsHead(sh, ctx, state, 'Every shop’s takings, reports, stock and PCs, side by side')}${tabs}${viewing}
-        <div class="cc-panel">${empty(sh.viewing ? `${sh.viewing} can’t see any shop yet` : 'No shops yet', sh.viewing ? 'Tick shops for them in People → Access.' : 'Add your shops, the warehouse and head office under Shops & PCs, then join each PC to its shop. Sales start arriving as soon as a till sells.')}
+        <div class="cc-panel">${empty(sh.viewing ? `${sh.viewing} can’t see any shop yet` : 'No shop online yet', sh.viewing ? 'Tick shops for them in People → Access.' : 'One shop: on the till (Riyeser POS 2.19.0 or newer), go to Settings → Link to a shop and press Turn on online reports. Its takings, stock and till staff show here from then on. Several shops, a warehouse or head office: add them under Shops & PCs, then link each PC.')}
         ${sh.viewing ? '' : `<div class="cc-frow">${btn(`${ic('plus')} Set up shops`, 'data-cc-tab="pcs"')}</div>`}</div>`;
     }
     if (tab === 'today' && state.shop && (sh.sites || []).some((s) => s.id === state.shop)) return shopDrill(sh, model, ctx, state, tw, tabs, viewing);
