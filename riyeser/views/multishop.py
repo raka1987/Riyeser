@@ -13,7 +13,7 @@ from . import admin_only
 bp = Blueprint("multishop", __name__, url_prefix="/multishop")
 
 CHANGE_WORDS = {"stock_adjust": "Stock count or adjustment", "stock_receive": "Delivery", "transfer_out": "Stock sent to another shop",
-                "transfer_in": "Stock from another shop", "product": "Product or price"}
+                "transfer_in": "Stock from another shop", "product": "Product or price", "staff": "Till staff"}
 KIND_WORDS = {"sale": "Sale", "refund": "Refund", "return": "Return (no receipt)", "void": "Void",
               "till_close": "Till closed", "stock_snapshot": "Stock figures"}
 

@@ -156,3 +156,66 @@ def test_the_multishop_page_lists_the_changes_made_online(shop):
     html = shop["admin"].get("/multishop/").get_data(as_text=True)
     assert "Changes made online" in html and "Counted the back room" in html and "Widget 120 → 100" in html
     assert "Not done" in html and "No product with SKU GHOST here." in html
+
+
+# ---------------------------------------------------------------- till staff online (owner, 11 Dec 2026)
+def test_staff_list_has_no_pins_or_passwords(shop):
+    with shop["app"].app_context():
+        db = get_db()
+        db.execute("UPDATE users SET full_name='Sam Carter' WHERE username='admin'")
+        rows = SC.staff_list(db)
+    me = next(r for r in rows if r["key"] == "admin")
+    assert me["admin"] is True and me["job"] is None and me["name"] == "Sam Carter"
+    assert set(me) == {"key", "name", "job", "admin", "active", "has_pin"}
+
+
+def test_a_person_is_added_online_and_a_manager_sets_their_pin_here(shop):
+    r = run(shop, ch(51, "staff", {"new": True, "name": "Losana Waqa", "job": "cashier"}, why="New starter"))
+    assert r[0]["ok"] and "Settings → Users" in r[0]["result"] and "losana.waqa" in r[0]["result"]
+    u = q(shop, "SELECT role, active, pos_pin_hash, perms FROM users WHERE username='losana.waqa'")[0]
+    assert u[0] == "accountant" and u[1] == 1 and u[2] is None, "no PIN until a manager sets one"
+    with shop["app"].app_context():
+        assert next(x for x in SC.staff_list(get_db()) if x["key"] == "losana.waqa")["job"] == "cashier"
+    run(shop, ch(52, "staff", {"new": True, "name": "Losana Waqa", "job": "cashier"}))
+    assert q(shop, "SELECT COUNT(*) FROM users WHERE username LIKE 'losana.waqa%'")[0][0] == 2, "a second Losana gets her own name"
+
+
+def test_a_job_change_and_switching_off_removes_the_pin(shop):
+    run(shop, ch(53, "staff", {"new": True, "name": "Ana Kioa", "job": "cashier"}))
+    q(shop, "UPDATE users SET pos_pin_hash='x' WHERE username='ana.kioa'")
+    r = run(shop, ch(54, "staff", {"key": "ana.kioa", "job": "supervisor"}, why="Promoted"))
+    assert r[0]["ok"] and "Supervisor" in r[0]["result"]
+    with shop["app"].app_context():
+        assert next(x for x in SC.staff_list(get_db()) if x["key"] == "ana.kioa")["job"] == "supervisor"
+    r = run(shop, ch(55, "staff", {"key": "ana.kioa", "active": False}, why="Left"))
+    assert r[0]["ok"] and tuple(q(shop, "SELECT active, pos_pin_hash FROM users WHERE username='ana.kioa'")[0]) == (0, None)
+
+
+def test_never_an_administrator_and_never_an_unknown_person(shop):
+    r = run(shop, ch(56, "staff", {"key": "admin", "active": False}))
+    assert r[0] == dict(id=56, ok=False, result="Administrators are managed at the shop's PC.")
+    assert q(shop, "SELECT active FROM users WHERE username='admin'")[0][0] == 1
+    r = run(shop, ch(57, "staff", {"key": "ghost", "job": "cashier"}))
+    assert not r[0]["ok"]
+
+
+class StaffOnline(Online):
+    def __init__(self, changes):
+        super().__init__(changes)
+        self.lists = []
+
+    def staff(self, token, staff):
+        assert token == TOKEN
+        self.lists.append(staff)
+
+
+def test_the_agent_sends_the_staff_list_when_it_changes(shop):
+    on = StaffOnline([])
+    agent = S.Agent(shop["app"].config["DATABASE"], on, applier=S.applier_for(shop["app"]))
+    agent.step()
+    agent.step()
+    assert len(on.lists) == 1 and any(x["key"] == "admin" for x in on.lists[0]), "sent once, not every round"
+    on.changes = [ch(61, "staff", {"new": True, "name": "Sera Vula", "job": "cashier"})]
+    agent.step()
+    assert len(on.lists) == 2 and any(x["key"] == "sera.vula" and not x["has_pin"] for x in on.lists[1]), "straight after a staff change"
+    assert "pos_pin_hash" not in json.dumps(on.lists) and "password" not in json.dumps(on.lists)
