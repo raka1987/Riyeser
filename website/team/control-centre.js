@@ -1148,7 +1148,8 @@
   const CHANGE_WORDS = { stock_adjust: 'Stock count or adjustment', stock_receive: 'Delivery', transfer_out: 'Stock moved out', transfer_in: 'Stock moved in', product: 'Product or price' };
   const FORM_WORDS = { stock_adjust: ['Adjust stock', 'Set a product to what you counted, or add or take some away.'], stock_receive: ['Record a delivery', 'What arrived from a supplier. The shop’s PC makes the supplier bill.'],
     transfer: ['Move stock', 'Stock leaves one shop and arrives at the other once it has left.'] };
-  function canChangeStock(sh, model, ctx) { return !!ctx.admin && !sh.viewing && (model.shopChanges ? model.shopChanges.can_change !== false : true); }
+  // the buttons need the record: no answer from Riyeser online (its next update not applied yet) = read only
+  function canChangeStock(sh, model, ctx) { return !!ctx.admin && !sh.viewing && !!model.shopChanges && model.shopChanges.can_change === true; }
   const amt = (c) => (c == null || c === '' ? '' : (Number(c) / 100).toFixed(2));
   const cents = (v) => { const n = parseFloat(String(v || '').replace(/[^0-9.]/g, '')); return Number.isFinite(n) ? Math.round(n * 100) : null; };
   function stockForm(sh, state) {
