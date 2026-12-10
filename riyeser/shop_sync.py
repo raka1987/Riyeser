@@ -57,6 +57,10 @@ class HttpTransport:
     def ack(self, token, results):
         return self._rpc("sync_pull_ack", {"token": token, "results": results})
 
+    def staff(self, token, staff):
+        """This shop's till staff for the Control centre (never a PIN or password; owner, 11 Dec 2026)."""
+        return self._rpc("sync_staff", {"token": token, "staff": staff})
+
     def _rpc(self, fn, args):
         body = json.dumps(args).encode("utf-8")
         req = urllib.request.Request(f"{self.url}/rest/v1/rpc/{fn}", data=body, method="POST", headers={
@@ -202,9 +206,13 @@ class Agent:
         """Stock and products from online (owner, 11 Dec 2026): collect this shop's changes, do them (the program's
         applier), and say how each went, with any earlier answer that didn't get through. No internet: next round."""
         transport = self.transport or default_transport(db)
+        from . import shop_changes as SC
+        try:
+            self._staff(db, token, transport, SC)
+        except (Offline, Refused):
+            pass
         if self.applier is None or not hasattr(transport, "pull"):
             return
-        from . import shop_changes as SC
         try:
             got = transport.pull(token) or {}
             changes = [c for c in (got.get("changes") or []) if isinstance(c, dict) and c.get("id") is not None]
@@ -215,8 +223,23 @@ class Agent:
                 transport.ack(token, list(send.values()))
                 SC.answered(db, list(send))
                 db.commit()
+            if done:
+                self._staff(db, token, transport, SC)   # a staff change made online shows straight away
         except (Offline, Refused):
             pass   # the push below says how the connection is
+
+    def _staff(self, db, token, transport, SC):
+        """The till staff list goes online when it changed, and at least every hour."""
+        import hashlib
+        if not hasattr(transport, "staff"):
+            return
+        staff = SC.staff_list(db)
+        h = hashlib.sha256(json.dumps(staff, sort_keys=True).encode()).hexdigest()
+        at = float(M.state_get(db, "staff_at") or 0)
+        if h == M.state_get(db, "staff_hash") and self.clock() - at < 3600:
+            return
+        transport.staff(token, staff)
+        self._set(db, staff_hash=h, staff_at=self.clock())
 
     def _set(self, db, **kv):
         for k, v in kv.items():

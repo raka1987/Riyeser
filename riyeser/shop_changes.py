@@ -12,6 +12,8 @@ takes it when it is back. Then it sends fresh stock figures, so the Control cent
   transfer_out   stock leaving this shop for another one (never below zero here)
   transfer_in    that stock arriving here (only after it left the other shop)
   product        a product's name, price, category, reorder level, on or off; or a new product
+  staff          till staff (owner, 11 Dec 2026): add a person with a job, or change one's job or switch them off. Never
+                 an administrator, and never a PIN: a manager sets the PIN at the till (Settings → Users)
 
 A change is done whole or not at all (a savepoint per change). Each one done is kept in online_changes with how it
 went, so a second copy (a lost answer, two PCs sharing one company file) is never done twice. Products are found by
@@ -21,7 +23,8 @@ from datetime import date, timedelta
 
 from . import multishop as M
 
-KINDS = ("stock_adjust", "stock_receive", "transfer_out", "transfer_in", "product")
+KINDS = ("stock_adjust", "stock_receive", "transfer_out", "transfer_in", "product", "staff")
+TILL_JOBS = ("cashier", "supervisor", "stock_staff", "kitchen", "manager", "readonly")   # riyeser/perms.py APP_PRESETS['pos']
 
 
 class NotDone(Exception):
@@ -182,8 +185,85 @@ def _product(db, c):
     return f"{r['name']}: " + ", ".join(said)
 
 
+def _job_of(u):
+    """A user's job as a till starting point (cashier, supervisor...), 'custom' when changed by hand, None for an admin."""
+    import json
+    from . import perms
+    if u["role"] == "admin":
+        return None
+    try:
+        lv = json.loads(u["perms"]) if u["perms"] else None
+    except ValueError:
+        lv = None
+    for j in TILL_JOBS:
+        if lv and lv == perms.preset_levels(j):
+            return j
+    return "custom"
+
+
+def staff_list(db):
+    """This file's till staff for the Control centre (Shops → Till staff): who, their job, on or off, and whether a till
+    PIN is set. Never a PIN, a password or an email."""
+    cols = {r[1] for r in db.execute("PRAGMA table_info(users)")}
+    pin = "pos_pin_hash IS NOT NULL" if "pos_pin_hash" in cols else "0"
+    return [dict(key=u["username"], name=u["full_name"] or u["username"], job=_job_of(u), admin=u["role"] == "admin",
+                 active=bool(u["active"]), has_pin=bool(u["has_pin"]))
+            for u in db.execute(f"SELECT username, full_name, role, perms, active, {pin} has_pin FROM users ORDER BY active DESC, full_name, username")]
+
+
+def _username(db, name):
+    import re
+    base = re.sub(r"[^a-z0-9]+", ".", name.lower()).strip(".")[:30] or "staff"
+    u, n = base, 1
+    while db.execute("SELECT 1 FROM users WHERE username=? COLLATE NOCASE", (u,)).fetchone():
+        n += 1
+        u = f"{base}{n}"
+    return u
+
+
+def _staff(db, c):
+    import json
+    import secrets
+    from werkzeug.security import generate_password_hash
+    from . import perms
+    from .db import audit
+    p = c["payload"]
+    job = p.get("job")
+    if job is not None and job not in TILL_JOBS:
+        raise NotDone("This program doesn't know that job. Update it from Help → Updates.")
+    if p.get("new"):
+        name = " ".join(str(p.get("name") or "").split())[:80]
+        if not name or not job:
+            raise NotDone("A new person needs a name and a job.")
+        user = _username(db, name)
+        # they sell with a till PIN a manager sets here; the password is random and unknown (an admin can reset it)
+        db.execute("INSERT INTO users (username, password_hash, full_name, role, perms) VALUES (?,?,?,?,?)",
+                   (user, generate_password_hash(secrets.token_urlsafe(24)), name, "accountant", json.dumps(perms.preset_levels(job))))
+        audit(db, "add_user", f"{user}: {job} (online, by {c.get('made_by') or 'an administrator'})")
+        return f"Added {name} ({perms.PRESETS[job][0]}) as {user}. A manager sets their till PIN here: Settings → Users."
+    u = db.execute("SELECT * FROM users WHERE username=?", (str(p.get("key") or ""),)).fetchone()
+    if u is None:
+        raise NotDone(f"No one called {p.get('name') or p.get('key')} on this till.")
+    if u["role"] == "admin":
+        raise NotDone("Administrators are managed at the shop's PC.")
+    said = []
+    if job:
+        db.execute("UPDATE users SET perms=? WHERE id=?", (json.dumps(perms.preset_levels(job)), u["id"]))
+        said.append(f"job {perms.PRESETS[job][0]}")
+    if p.get("active") is not None and bool(p["active"]) != bool(u["active"]):
+        db.execute("UPDATE users SET active=? WHERE id=?", (1 if p["active"] else 0, u["id"]))
+        cols = {r[1] for r in db.execute("PRAGMA table_info(users)")}
+        if not p["active"] and "pos_pin_hash" in cols:   # someone switched off can't use the till; a new PIN when they're back
+            db.execute("UPDATE users SET pos_pin_hash=NULL WHERE id=?", (u["id"],))
+        said.append("switched on (a manager sets a new till PIN)" if p["active"] else "switched off")
+    if not said:
+        return f"{u['full_name'] or u['username']}: nothing to change"
+    audit(db, "save_user", f"{u['username']}: {', '.join(said)} (online, by {c.get('made_by') or 'an administrator'})")
+    return f"{u['full_name'] or u['username']}: " + ", ".join(said)
+
+
 DO = {"stock_adjust": _adjust, "stock_receive": _receive, "transfer_out": lambda db, c: _transfer(db, c, True),
-      "transfer_in": lambda db, c: _transfer(db, c, False), "product": _product}
+      "transfer_in": lambda db, c: _transfer(db, c, False), "product": _product, "staff": _staff}
 
 
 def apply(db, c):
