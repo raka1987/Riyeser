@@ -277,7 +277,7 @@ reset role;
 do $$ declare ws uuid := current_setting('test.ws_c')::uuid; begin
   assert (select count(*) from public.email_outbox where workspace_id = ws and template = 'join_request' and status = 'queued'
     and to_address = 'boss@c.test' and subject = 'Jone asked to join Island Traders on Riyeser' and body_text like '%newbie@c.test%'
-    and body_text like '%New at Nadi%' and body_text like '%riyeser.com/link/?requests%') = 1, 'S7 the owner is emailed once';
+    and body_text like '%New at Nadi%' and body_text like '%riyeser.com/account/?requests%') = 1, 'S7 the owner is emailed once';
 end $$;
 select pg_temp.as_user_password_only('66666666-6666-6666-6666-666666666666'); set role authenticated;
 do $$ begin
@@ -2197,7 +2197,7 @@ do $$ declare t record; begin
   select * into t from public.support_tickets where id = current_setting('test.rep_t')::uuid;
   assert (select priority from public.support_tickets where id = current_setting('test.rep_t2')::uuid) = 'normal', 'not blocked: normal priority';
   assert t.product = 'payroll' and t.work_blocked and t.priority = 'high' and t.diag_id = current_setting('test.rep_d')::uuid and t.status = 'new' and t.who_acts = 'riyeser', 'ticket: product, work blocked bumps the priority, diagnostic';
-  assert exists (select 1 from public.email_outbox where template = 'ticket_received' and body_text like '%riyeser.com/link/?help#T-%'), 'the email links to the portal';
+  assert exists (select 1 from public.email_outbox where template = 'ticket_received' and body_text like '%riyeser.com/account/?help#T-%'), 'the email links to the portal';
   assert exists (select 1 from public.audit_log where action = 'support.reported' and details ->> 'diagnostic' = current_setting('test.rep_ref')), 'in the business''s history';
 end $$;
 -- diagnostics privacy: another business's people, and other people in the same business, can't read it
@@ -3307,7 +3307,7 @@ do $$ declare a uuid := current_setting('pay.a')::uuid; d jsonb; n int; begin
   assert (d ->> 'total')::numeric = 25 and d ->> 'order_ref' = current_setting('pay.inv1') and d ->> 'period_to' is not null, 'bank receipt copy: amount, invoice, period';
   assert exists (select 1 from public.email_outbox where workspace_id = a and template = 'billing_paid' and to_address = 'lisi@pay.test'
      and body_text like '%Receipt: ' || (d ->> 'ref') || '%' and body_text like '%US$25.00%' and body_text like '%Business Suite%'
-     and body_text like '%riyeser.com/link/?receipt=' || (d ->> 'ref') || '%'), 'receipt email: number, amount, what, link';
+     and body_text like '%riyeser.com/account/?receipt=' || (d ->> 'ref') || '%'), 'receipt email: number, amount, what, link';
   select count(*) into n from public.billing_documents where workspace_id = a and kind = 'receipt' and doc ->> 'method' = 'paypal';
   assert n = 2, 'a copy for each PayPal payment (not for failed or mismatched ones): ' || n;
   assert (select count(*) from public.email_outbox where workspace_id = a and template = 'billing_paid') = 3, 'every payment is emailed';
