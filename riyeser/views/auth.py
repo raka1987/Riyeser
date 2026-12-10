@@ -1069,6 +1069,8 @@ def _account_continue(x, ws=None):
             import platform
             from .. import __version__ as ver
             account.link_pc(x, b, device_name=platform.node() or "This PC", app_version=str(ver))
+        from .. import pc_report
+        pc_report.report(x, b["workspace_id"])   # HQ's "PCs & programs": this program runs on this PC (never throws)
     except pr.ResetError as e:
         flash(e.message, "error")
         return _back_to_sign_in(e.status)
