@@ -23,6 +23,9 @@
   // __RIYESER_APPS_ON on the live site.
   const APPS_ON = globalThis.__RIYESER_APPS_ON === true;
   const APP_SECTIONS = ['applications', 'billing', 'shops'];
+  // Shops shows by itself once the business has a shop online (owner, 11 Dec 2026: "make them visible if online"): a
+  // POS business that turned on online reports sees its takings even while the other apps stay hidden.
+  const shopsOn = (ctx) => APPS_ON || !!(ctx && ctx.shops);
   const SECTIONS = [
     { id: 'overview', label: 'Overview', icon: 'home', tabs: [] },
     // multi-shop step A (owner, 4 Dec 2026): every shop's takings, reports, stock and PCs, view only
@@ -109,12 +112,12 @@
    */
   function viewerSections(ctx) {
     const p = ctx.perms || {};
-    return SECTIONS.filter((s) => ((s.id === 'shops' && p.reports && APPS_ON) || (s.id === 'people' && p.people)));
+    return SECTIONS.filter((s) => ((s.id === 'shops' && p.reports && shopsOn(ctx)) || (s.id === 'people' && p.people)));
   }
   function sections(ctx = {}) {
     if (!ctx.admin) return ctx.viewer && ctx.biz !== false ? viewerSections(ctx) : [];
     // Communications (the office phones) is hidden while Riyeser Link Office is redesigned (owner, 3 Dec 2026).
-    return SECTIONS.filter((s) => (!s.ownerOnly || ctx.owner) && (!s.biz || ctx.biz) && (APPS_ON || !APP_SECTIONS.includes(s.id)) && (!ctx.chat || CHAT_SECTIONS.includes(s.id))
+    return SECTIONS.filter((s) => (!s.ownerOnly || ctx.owner) && (!s.biz || ctx.biz) && (APPS_ON || !APP_SECTIONS.includes(s.id) || (s.id === 'shops' && shopsOn(ctx))) && (!ctx.chat || CHAT_SECTIONS.includes(s.id))
       && (s.id !== 'shops' || !ctx.chat || ctx.shops));
   }
   function tabsOf(sec, ctx = {}, mode = 'full') {

@@ -1,7 +1,7 @@
 // No programs and no Riyeser Link Chat while Riyeser is rebuilt (owner, 9 Dec 2026). Checks, in the demo: logging in
 // opens the account home (welcome, "New Riyeser apps are on the way", Account, Help) with no plans, applications,
 // downloads, Billing or Apps; ?chat and the chat views go back to the home; sign-up doesn't offer a trial; the Control
-// centre has no Applications, Billing or Shops; HQ has no Products & pricing, Downloads or Products workspace.
+// centre has no Applications or Billing (Shops only once the business has a shop online, shops-visible-test.js); HQ has no Products & pricing, Downloads or Products workspace.
 // Run: build the site, serve website/public on port 8090 (LINK_BASE for another), then: node website/team/test/apps-off-test.js
 // (CHROME_PATH to use an installed Chrome instead of Playwright's own browser.)
 const { chromium } = require('playwright');

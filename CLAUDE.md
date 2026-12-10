@@ -62,7 +62,9 @@ If a decision here changes, update this file **in the same pull request**.
 ## No apps for customers while Riyeser is rebuilt; Link Chat's chat is deleted (owner, 9 Dec 2026)
 - "Remove apps, we're going to start fresh, all new." Customers' accounts, businesses, people, trials and records stay
   in the database untouched. Switches: `APPS_ON` in `control-centre.js` (Applications, Billing and Shops) and Riyeser
-  HQ (Products & Pricing, Downloads); nothing sets `__RIYESER_APPS_ON` on the live site. team.js's switch went with the
+  HQ (Products & Pricing, Downloads); nothing sets `__RIYESER_APPS_ON` on the live site. **Shops is the exception** (owner, 11 Dec
+  2026, "make them visible if online"): it shows once the business has a shop online (`shopsOn` in control-centre.js),
+  so a POS business that turned on online reports from its till sees its takings. Test: `team/test/shops-visible-test.js`. team.js's switch went with the
   older home it controlled (deleted 9 Dec 2026).
 - **Riyeser Link Chat's chat and calls were deleted from riyeser.com/link** (owner: "keep sign-in and portal, delete
   chat"): channels, messages, files, presence, calls, desk phones (Link Office), ring groups, extensions, the booking page
