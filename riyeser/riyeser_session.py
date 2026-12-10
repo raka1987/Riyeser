@@ -150,6 +150,8 @@ def refresh_now():
     x = {"token": r["access_token"], "uid": str(user.get("id") or ""), "email": user.get("email") or s.get("email") or ""}
     account.activate(x, s["ws"])
     account.refresh(x, s["ws"])
+    from . import pc_report
+    pc_report.report(x, s["ws"])   # HQ's "PCs & programs": this program runs on this PC (never throws)
     return "ok"
 
 
