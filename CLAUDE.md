@@ -50,14 +50,20 @@ If a decision here changes, update this file **in the same pull request**.
 - Also built: Terms, a plain 404.html, `/status/`, `versions.json` and an empty `assets/catalogue.json`. `/link/`, `/team/`, `/hq/` and
   `/invoices/` (Invoices online) come from build-combined.mjs.
 - Every old page is listed in `website/old-addresses.json`: a product's old pages forward to its new page, the rest to
-  the home page. `help.mjs`, `content/features.mjs` etc. are material for the rebuild; rules below that talk about
-  website pages describe the old site.
+  the home page. Rules below that talk about website pages describe the old site.
+- **Clean-up (9 Dec 2026, "delete all the old code")**: the old site's sources (`help.mjs`, `developers.mjs`, the feature
+  register `content/features.mjs`, `content/guides.mjs`, `content/troubleshoot.mjs`), the old account home, unused
+  assets (icons, tiles and tab icons of the deleted programs, `assets/legacy`, old screenshots) and their tests were
+  deleted; git history keeps them. `content/versions.mjs` keeps the release and program versions `versions.json` still
+  shows. Kept assets: `assets/icons/invoices.svg` and `pos.svg`, HQ's tab icons, `assets/logo-wordmark.png` (emails),
+  the site icons and the product screenshots. The Control centre shows programs as coloured letters (`chip`).
+  Pricing, billing and licence code was left as it was, even where nothing calls it now.
 
 ## No apps for customers while Riyeser is rebuilt; Link Chat's chat is deleted (owner, 9 Dec 2026)
 - "Remove apps, we're going to start fresh, all new." Customers' accounts, businesses, people, trials and records stay
-  in the database untouched. Switches: `APPS_ON` in `website/team/team.js` (the older home's plans, downloads and
-  billing), `control-centre.js` (Applications, Billing and Shops) and Riyeser HQ (Products & Pricing, Downloads).
-  Tests of those screens switch them back on with `team/test/apps-on.js`.
+  in the database untouched. Switches: `APPS_ON` in `control-centre.js` (Applications, Billing and Shops) and Riyeser
+  HQ (Products & Pricing, Downloads); nothing sets `__RIYESER_APPS_ON` on the live site. team.js's switch went with the
+  older home it controlled (deleted 9 Dec 2026).
 - **Riyeser Link Chat's chat and calls were deleted from riyeser.com/link** (owner: "keep sign-in and portal, delete
   chat"): channels, messages, files, presence, calls, desk phones (Link Office), ring groups, extensions, the booking page
   and website connections are gone from team.js and control-centre.js (git history keeps them). What's left: signing in
@@ -96,8 +102,8 @@ If a decision here changes, update this file **in the same pull request**.
   details, security, password, my details).
 - Apps and their colours/downloads: `PT_APPS` (keep in step with website/content/products.mjs); people get apps from
   `PT_PROGS`. Admin actions go through `mg()` (no code while two-step is off for customers).
-- `PORTAL_ON` false brings back the older home; tests of that older home set `window.__RIYESER_OLD_HOME` (apps-on.js does).
-  `?demo&billing` gives the demo sample payments. Tests: `website/team/test/portal-test.js`, `apps-off-test.js`.
+- The portal is the only home: the older home (`drawHome`, `cxHomeHtml`, `cxFreshHtml`) and its switches (`PORTAL_ON`,
+  `__RIYESER_OLD_HOME`) were deleted (9 Dec 2026). `?demo&billing` gives the demo sample payments. Tests: `website/team/test/portal-test.js`, `apps-off-test.js`.
 
 ## riyeser.com/account, "Log in", and one log-in for every app (owner, 9 Dec 2026)
 - **The account page is riyeser.com/account** ("Yes change to /account"): build-combined.mjs serves website/team at
@@ -234,8 +240,7 @@ If a decision here changes, update this file **in the same pull request**.
 - Examples, demos and screenshots use Australian dollars and Australian places by default.
 - Payslips and printed/emailed reports have one clean design: `public/payslip.js` (screen, print, email, PDF) and
   `reportHead` in mailer.js. Change them there, not per screen.
-- When Payroll 2.7+/2.8 is released, update the website's Fiji-only Payroll copy (build.mjs, content/features.mjs, the
-  hero) and the riyeser-programs skill ("Built for Fiji").
+- When Payroll 2.7+/2.8 is released, update the website's Fiji-only Payroll copy (build.mjs, the hero) and the riyeser-programs skill ("Built for Fiji").
 
 ## Naming
 Display names have no "Riyeser" or "r." prefix on the website (Assets, not r.Assets). Program windows say

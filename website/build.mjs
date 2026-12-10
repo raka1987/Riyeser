@@ -16,7 +16,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { minifyDir, minifyHtml } from './minify.mjs';
-import { CHECKED, FACTS } from './content/features.mjs';
+import { CHECKED, VERSIONS } from './content/versions.mjs';
 import { PRODUCTS, available, soon } from './content/products.mjs';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
@@ -274,7 +274,7 @@ const LASTMOD = new Date().toISOString().slice(0, 10);
 writeFileSync(join(OUT, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${SITE}/${u}</loc><lastmod>${LASTMOD}</lastmod></url>`).join('\n')}\n</urlset>\n`);
 // versions.json: program versions in the newest release (kept for anything that reads it).
 writeFileSync(join(OUT, 'versions.json'), JSON.stringify({ release: CHECKED.release, checked: CHECKED.date,
-  programs: Object.fromEntries(Object.entries(FACTS).filter(([, f]) => f && f.version).map(([id, f]) => [id, f.version])) }, null, 2) + '\n');
+  programs: VERSIONS }, null, 2) + '\n');
 // The product list HQ reads (Products → Website listing): none while the site is rebuilt.
 writeFileSync(join(OUT, 'assets', 'catalogue.json'), JSON.stringify({ schema: 1, built_at: new Date().toISOString(), products: [] }));
 

@@ -251,7 +251,6 @@
 .cc-ul { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.55; } .cc-ul li { margin: 3px 0; }
 .cc-seatwarn { margin: 4px 0 8px; }
 @media (max-width: 560px) { .cc-seatkv { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.cc-logo-i { background: none; padding: 0; object-fit: contain; }
 
 /* Riyeser Link Chat's Management (3 Dec 2026): the note under Quick actions has room; on a phone the page's buttons sit
    in an even grid (the main one full width) instead of wrapping unevenly */

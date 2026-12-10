@@ -1,5 +1,5 @@
-/* Riyeser Link Chat (formerly Riyeser Team): chat for a business. Channels, direct messages, live updates and unread counts.
-   Served at riyeser.com/account/ and, unchanged, at its old address riyeser.com/team/ (older desktop apps and links).
+/* The Riyeser account (riyeser.com/account/; /link/ and /team/ forward to it): logging in and signing up, the customer
+   portal and the account's own pages (Settings, Login and security, My devices, Management with the Control centre).
    Runs on its own Supabase project (config.js, database in team-chat.sql). With ?demo, or before it's
    set up, it runs on sample data in this browser only, so anyone can try it. */
 (() => {
@@ -7,10 +7,6 @@
   // Owner, 9 Dec 2026: "delete all other apps besides Invoices and POS". Riyeser Link Chat's chat, calls, desk phones
   // (Riyeser Link Office), ring groups, the booking page and website connections were deleted from this file (they're
   // in git history). What's left: logging in and signing up, the customer portal, and the account's own pages.
-  // Owner, 9 Dec 2026: "remove apps, we're going to start fresh, all new". While Riyeser is rebuilt, no programs, plans,
-  // downloads or billing are shown on the older home (APPS_ON). window.__RIYESER_APPS_ON is for the tests of those
-  // screens only (team/test/apps-on.js), set before the page loads.
-  const APPS_ON = window.__RIYESER_APPS_ON === true;
   const CFG = window.RIYESER_TEAM || {};
   const CONFIGURED = !!(CFG.supabaseUrl && CFG.supabaseKey);
   const params = new URLSearchParams(location.search);
@@ -126,7 +122,6 @@
       async subscription(ws) { return ok(await sb.rpc('my_subscription', { ws })); },
       async products(ws) { return ok(await sb.rpc('my_products', { ws })); },   // "Your products" (programs without Central, 9 Dec 2026)
       async startPlanTrial(ws, plan) { return ok(await sb.rpc('start_plan_trial', { ws, pl: plan })); },
-      async emailMeDownload() { return ok(await sb.rpc('email_me_download')); },
       // S3: a help request without logging in (a ticket; the reply comes by email)
       async guestTicket(name, email, topic, subject, message) { return ok(await sb.rpc('guest_ticket', { your_name: name, your_email: email, help_topic: topic, help_subject: subject, message })); },
       async signOut() { if (sub) sb.removeChannel(sub); if (sub2) sb.removeChannel(sub2); rememberMe(false); await sb.auth.signOut(); },
@@ -394,7 +389,6 @@
       async startPlanTrial(_w, plan) { return { plan, trial_ends: new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10) }; },
       async products() { const te = new Date(Date.now() + 21 * 864e5).toISOString().slice(0, 10);
         return [{ module: 'invoices', name: 'Invoices', status: 'trial', active: true, trial_ends: te, days_left: 21 }, { module: 'pos', name: 'POS', status: 'available', active: false }]; },
-      async emailMeDownload() { return { sent_to: me.email }; },
       async guestTicket() { return { ref: 'T-10250' }; },
       async setPassword() {}, async checkPassword(_e, pw) { if (pw === 'wrong-password') throw new Error('Your current password isn\'t right.'); },
       async signOut() { location.href = HERE; },
@@ -513,7 +507,7 @@
           { id: 3, at: t(30), actor: 'u-me', action: 'join_request.approved', details: { display_name: { was: 'Mere Vula', now: 'Mere Vula' } } },
           { id: 2, at: t(1440), actor: 'u-sam', action: 'branches.insert', details: { name: 'Lautoka branch', extension: 200 } },
           { id: 1, at: t(2880), actor: 'u-me', action: 'workspaces.update', details: { phone: { was: '330 0000', now: '330 1234' } } }]; },
-      async createTeam() { return ws; }, async joinTeam() { return ws; }, async newInvite() { return 'DEMO' + Math.floor(1000 + Math.random() * 9000); },
+      async createTeam() { return ws; }, async newInvite() { return 'DEMO' + Math.floor(1000 + Math.random() * 9000); },
       async people() { return ppl.map(([user_id, display_name, role, extension, job_role]) => ({ user_id, display_name, role, extension, job_role: job_role || (role === 'owner' ? 'owner' : 'staff') })); },
       async features() { return { calls: demoStore.plus, link: demoStore.plus, link_status: demoStore.plus ? 'trial' : 'ended', calls_paid: false, trial_days_left: 74 }; },   // the storage knob below turns Riyeser Link Chat off
       async branches() { return brs.map((b) => ({ ...b, people: b.people.slice() })); },
@@ -592,10 +586,6 @@
   const TERMS_VERSION = '2026-12';
   let LIVE_PRICES = null;   // the published price version (published_prices), so what's shown is what's on file
   const pp = (id, founding) => { const L = LIVE_PRICES && LIVE_PRICES.plans && LIVE_PRICES.plans[id]; return L ? Number(founding ? L.founding : L.list) : planPrice(id, founding); };
-  function signupPrice() {
-    if (!APPS_ON) return '';   // no programs to try while Riyeser is rebuilt
-    return '<p class="sumfree"><b>Try Riyeser free for 30 days.</b> No card needed. Choose what to try once you\'re logged in.</p>';
-  }
   const pwScore = (pw) => { let n = 0; if (pw.length >= 8) n++; if (pw.length >= 12) n++; if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) n++; if (/\d/.test(pw)) n++; if (/[^A-Za-z0-9]/.test(pw)) n++; return pw.length < 8 ? 0 : Math.min(4, Math.max(1, n - 1)); };
   function gate(mode = 'in', note = '', email = '', keep = {}) {
     Mgmt.reset(); document.documentElement.classList.remove('oncall');   // logged out: Management locks
@@ -603,13 +593,13 @@
     const join = params.get('join');
     const joining = !!(join || params.get('invite'));
     const up = mode === 'up';
-    $app.className = 'acct'; document.title = up ? (APPS_ON ? 'Start your free trial · Riyeser' : 'Create your account · Riyeser') : 'Riyeser'; tabIcon(false);
+    $app.className = 'acct'; document.title = up ? 'Create your account · Riyeser' : 'Riyeser'; tabIcon(false);
     $app.innerHTML = `<div class="gate"><form class="gcard${up && !joining ? ' gwide' : ''}" id="gf" novalidate>${/Electron/.test(navigator.userAgent) ? '' : '<a class="gback" href="/">← Back to riyeser.com</a>'}
       <div class="glogo">${wordmark()}</div>
-      ${mode !== 'reset' ? `<div class="gtabs" role="tablist"><button type="button" role="tab" data-go="in" class="${mode === 'in' ? 'on' : ''}" aria-selected="${mode === 'in'}">Log in</button><button type="button" role="tab" data-go="up" class="${up ? 'on' : ''}" aria-selected="${up}">${joining || !APPS_ON ? 'Create account' : 'Start free trial'}</button></div>` : ''}
-      <h1>${up ? (joining || !APPS_ON ? 'Create your Riyeser account' : 'Start your free trial') : mode === 'reset' ? 'Reset your password' : 'Log in to Riyeser'}</h1>
+      ${mode !== 'reset' ? `<div class="gtabs" role="tablist"><button type="button" role="tab" data-go="in" class="${mode === 'in' ? 'on' : ''}" aria-selected="${mode === 'in'}">Log in</button><button type="button" role="tab" data-go="up" class="${up ? 'on' : ''}" aria-selected="${up}">Create account</button></div>` : ''}
+      <h1>${up ? 'Create your Riyeser account' : mode === 'reset' ? 'Reset your password' : 'Log in to Riyeser'}</h1>
       ${join || params.get('invite') ? '<div class="ok ginv" id="ginv" hidden></div>' : ''}
-      <p>${join ? 'You\'ve been invited to a business on Riyeser. ' : ''}${up ? (joining ? 'Free. One account for every Riyeser program.' : (APPS_ON ? 'One account for you, your business and every Riyeser program.' : 'One account for you and your business.')) : mode === 'reset' ? 'We\'ll email you a link to choose a new password.' : APPS_ON ? 'One account for you, your business and all your Riyeser programs.' : 'One account for you and your business.'}</p>
+      <p>${join ? 'You\'ve been invited to a business on Riyeser. ' : ''}${up ? (joining ? 'Free. One account for every Riyeser program.' : 'One account for you and your business.') : mode === 'reset' ? 'We\'ll email you a link to choose a new password.' : 'One account for you and your business.'}</p>
       ${note}
       ${mode === 'in' && params.has('help') ? '<div class="ok ghelp"><b>Need help?</b> You don\'t have to log in. <button type="button" class="linkbtn" id="gcontact1">Send us a message</button> and we\'ll reply by email.</div>' : ''}
       ${up ? `<label class="f"><span>Full name</span><input name="you" required maxlength="60" autocomplete="name" value="${esc(keep.you || '')}"></label>` : ''}
@@ -620,7 +610,7 @@
       ${up ? `<label class="f"><span>Country</span><select name="country" required autocomplete="country-name">${countryOptions(keep.country || guessCountry())}</select></label>` : ''}
       ${up ? `<label class="check terms"><input type="checkbox" name="terms" required${keep.terms ? ' checked' : ''}><span>I agree to the <a href="/terms.html" target="_blank" rel="noopener">terms of use</a> and <a href="/trust.html" target="_blank" rel="noopener">privacy policy</a>.</span></label>` : ''}
       <div id="gerr"></div>
-      ${up && !joining ? `<div class="gsum" id="gsum">${signupPrice()}</div>` : ''}
+      ${up && !joining ? `<div class="gsum" id="gsum"></div>` : ''}
       <button class="btn p w" type="submit">${up ? (joining ? 'Create my account' : 'Create my free account') : mode === 'reset' ? 'Send the link' : 'Log in'}</button>
       ${up ? `<button type="button" class="btn w gcancel" id="gcancel">Cancel</button>` : ''}
       ${mode !== 'reset' && !join && !params.get('invite') ? `<div class="alt gjoin"><button type="button" class="linkbtn" id="gjoinbtn">Have a join code from a business?</button></div>
@@ -628,7 +618,7 @@
         <p class="fhint">A personal join code (like JOIN-T8VA-2QHK), a Company ID (like RIY-7K3M-Q2) or a branch code. Log in or create a free account, then the business approves you.</p>
         <button type="button" class="btn w" id="gjoingo">Use this code</button></div>` : ''}
       <div class="alt">${mode === 'in' ? `<button type="button" class="linkbtn" data-go="reset">Forgot password?</button></div>
-      <div class="or">New to Riyeser?</div><button type="button" class="btn w" data-go="up">${APPS_ON ? 'Start your free trial' : 'Create an account'}</button><div class="alt" hidden>`
+      <div class="or">New to Riyeser?</div><button type="button" class="btn w" data-go="up">Create an account</button><div class="alt" hidden>`
         : `Already registered? <button type="button" class="linkbtn" data-go="in">Log in</button>`}</div>
       <div class="alt gcontact">Can't log in, or no account? <button type="button" class="linkbtn" id="gcontact">Contact Riyeser support</button></div></form></div>`;
     $app.querySelectorAll('[data-go]').forEach((b) => b.onclick = () => gate(b.dataset.go));
@@ -838,10 +828,6 @@
         <label class="f"><span>ABN / TIN / Tax ID (optional)</span><input name="tax_number" maxlength="40" value="${v('tax_number')}"></label>
         <label class="f"><span>Business address (optional)</span><input name="address" maxlength="300" autocomplete="street-address" value="${v('address')}"></label>
         <p class="fhint" style="margin:-4px 0 14px">You can add or change any of these later.</p>`}`;
-  }
-  function readDetails(f) {
-    const v = (k) => String(f.get(k) || '').trim();
-    return { you: v('you'), phone: v('phone'), country: v('country'), email: v('email'), biz: v('team'), legal_name: v('legal_name'), tax_number: v('tax_number'), address: v('address'), joining: !!params.get('join') };
   }
   function wireCountry(root) {
     const cs = root.querySelector('[name=country]'); const ph = root.querySelector('[name=phone]');
@@ -1194,100 +1180,31 @@
   // ------------------------------------------------------------------ Riyeser home (the account's front page on the website)
   // Releases are in the public downloads repository (docs/GOING-PRIVATE.md on main): change its name here.
   const REL = 'https://github.com/raka1987/riyeser-downloads/releases/latest/download/';
-  const APPS = [
-    ['central', 'Riyeser Central', 'Your home screen on the PC. Installs and updates everything.', 'RiyeserCentral-Setup.exe', 'free'],
-    ['accounting-basics', 'Accounting Basics', 'Invoices, quotes, customers and stock.', 'RiyeserAccountingBasics-Setup.exe', 'basic'],
-    ['accounting', 'Accounting Plus', 'Full books: banking, BAS, payroll, jobs.', 'RiyeserAccountingPlus-Setup.exe', 'plus'],
-    ['invoices', 'Invoices', 'Quotes and invoices, free.', 'RiyeserInvoices-Setup.exe', 'free'],
-    ['pos', 'POS', 'The till for shops and restaurants.', 'RiyeserPOS-Setup.exe', 'pos'],
-    ['bookings', 'Bookings', 'Jobs, appointments and tables.', 'RiyeserBookings-Setup.exe', 'bookings'],
-    ['payroll', 'Payroll', 'Staff, timesheets and pay runs.', 'RiyeserPayroll-Setup.exe', 'payroll'],
-    ['pdf', 'PDF Plus', 'Fill, sign and edit PDFs.', 'RiyeserPDF-Setup.exe', 'free'],
-    ['documents', 'Documents', 'Scan, file and find office documents.', 'RiyeserDeskAssistant-Setup.exe', 'free'],
-  ];
   const shortDay = (d) => new Date(d + (String(d).length === 10 ? 'T00:00:00' : '')).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
-  function licLine(lic, key) {
-    if (key === 'free') return '<span class="pl ok">Free forever</span>';
-    const v = lic && lic.modules && lic.modules[key]; if (!v) return '<span class="pl">Free for 30 days</span>';
-    if (v.status === 'active' && practiceMod(key)) return `<span class="pl">Practice payment (test)${v.paid_until ? ` to ${shortDay(v.paid_until)}` : ''}</span>`;
-    if (v.status === 'active') return `<span class="pl ok">Paid${v.paid_until ? ` to ${shortDay(v.paid_until)}` : ''}</span>`;
-    if (v.status === 'trial') return `<span class="pl${v.days_left <= 14 ? ' warn' : ''}">Free trial${v.trial_ends ? ` to ${shortDay(v.trial_ends)}` : ''} · ${v.days_left} day${v.days_left === 1 ? '' : 's'} left</span>`;
-    return '<span class="pl bad">Not active</span>';
-  }
-  // S4: the plan, file storage, billing and help requests load together, once per business; the home shows without
+  // S4: billing, help requests and the business's products load together, once per business; the portal shows without
   // waiting and fills them in when they're in.
   function homeData(t) {
     if (S.homeFor === t.id && S.homeData) return S.homeData;
     S.homeFor = t.id; S.homeReady = false; S.billing = undefined;
-    const admin = isAdmin(); const owner = isOwner();
-    const lic = S.homeLic !== undefined && S.homeLicFor === t.id ? null
-      : (admin ? api.licence(t.id).catch(() => null) : Promise.resolve(null)).then((v) => { S.homeLic = v; S.homeLicFor = t.id; });
-    S.homeData = Promise.all([lic,
-      (admin ? api.devices(t.id).catch(() => null) : Promise.resolve(null)).then((v) => { S.homePcs = v; }),   // FIX-09: the Connect your computer step
-      owner ? loadBilling() : null, loadHelp(),
-      (api.subscription ? api.subscription(t.id).catch(() => null) : Promise.resolve(null)).then((v) => { S.homeSub = v; }),
-      (!APPS_ON && api.products ? api.products(t.id).catch(() => null) : Promise.resolve(null)).then((v) => { S.homeProducts = v; })]).then(() => { if (S.homeFor === t.id) S.homeReady = true; });
+    const owner = isOwner();
+    S.homeData = Promise.all([owner ? loadBilling() : null, loadHelp(),
+      (api.products ? api.products(t.id).catch(() => null) : Promise.resolve(null)).then((v) => { S.homeProducts = v; })]).then(() => { if (S.homeFor === t.id) S.homeReady = true; });
     return S.homeData;
   }
   async function renderHome() {
     const t = S.team; const fresh = !(S.homeFor === t.id && S.homeReady);
     const ready = homeData(t);
     if (!fresh) await Promise.all([isOwner() && S.billing === undefined ? loadBilling() : null, loadHelp()]);
-    if (S.view === 'phones' || S.view === 'myphone' || S.view === 'connections') return;   // the Phones, My phone or Connections page opened meanwhile (?phones, ?myphone, ?connections)
-    drawHome(true);
-    if (fresh) { await ready; if (S.home && S.team === t && !S.view && $app.querySelector('.hmain')) drawHome(false); }
+    drawPortal(true);
+    if (fresh) { await ready; if (S.home && S.team === t && !S.view && $app.querySelector('.hmain')) drawPortal(false); }
   }
-  // Customer experience (2 Dec 2026): the home starts with what you have and what to do next (your plans and their trial,
-  // getting Riyeser Central, your applications), then Apps, Billing and Account. No set-up checklist: business details,
-  // people and two-factor authentication are under Account, asked for when something needs them.
-  const PLAN_APPS = { business: [['accounting', 'Accounting Plus', 'accounting'], ['bookings', 'Bookings', 'bookings'], ['link', 'Riyeser Link Chat', 'link'], ['payroll', 'Payroll', 'payroll'], ['pos', 'POS', 'pos']],
-    pro: [['invoices', 'Invoices', 'invoices'], ['accounting-basics', 'Accounting Basics', 'accounting-basics'], ['pdf', 'PDF Plus', 'pdf'], ['documents', 'Documents', 'documents'], ['estimate', 'Estimate', 'estimate'], ['as-built', 'As Built', 'services'], ['col-pro-tools', '10 Pro Tools programs', 'pro']] };
   const CX_ICONS = { home: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7v8.5a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/></svg>',
     grid: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="1.2"/><rect x="13" y="4" width="7" height="7" rx="1.2"/><rect x="4" y="13" width="7" height="7" rx="1.2"/><rect x="13" y="13" width="7" height="7" rx="1.2"/></svg>',
     card: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5.5" width="18" height="13" rx="1.8"/><path d="M3 10h18M6.5 15h4"/></svg>',
     user: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c.8-4 3.8-6.5 7.5-6.5s6.7 2.5 7.5 6.5z"/></svg>' };
   const onWindows = () => /Windows NT/.test(navigator.userAgent) && !/Mobile|Phone|Tablet/i.test(navigator.userAgent);
-  function subPlans() { const sub = S.homeSub && Array.isArray(S.homeSub.plans) ? S.homeSub.plans : null; return sub; }
-  function planStateLine(p) {
-    if (p.status === 'trial') return `<span class="pl${p.days_left <= 14 ? ' warn' : ''}">Free trial</span><span class="cxwhen">Ends ${esc(longDay(p.trial_ends))} · ${p.days_left} day${p.days_left === 1 ? '' : 's'} left</span>`;
-    if (p.status === 'active') return `<span class="pl ok">Paid</span>${p.paid_until ? `<span class="cxwhen">Paid to ${esc(longDay(p.paid_until))}</span>` : ''}`;
-    if (p.status === 'cancelled') return `<span class="pl warn">Cancelled</span>${p.paid_until ? `<span class="cxwhen">Works until ${esc(longDay(p.paid_until))}</span>` : ''}`;
-    if (p.status === 'available') return '<span class="pl">Not started</span><span class="cxwhen">30 days free when you start it</span>';
-    return '<span class="pl bad">Trial ended</span><span class="cxwhen">Your records are kept. Activate to carry on with new work.</span>';
-  }
-  function subAction(p, owner) {
-    if (!owner) return '';
-    if (p.status === 'available') return `<button class="btn sm p" data-cxtrial="${p.plan}">Start free trial</button>`;
-    if (p.status === 'trial') return `<button class="btn sm" data-cxbuy="${p.plan}">Choose how to pay</button>`;
-    if (p.status === 'ended' || p.status === 'cancelled') return `<button class="btn sm p" data-cxbuy="${p.plan}">Activate subscription</button>`;
-    return '';
-  }
-  function cxHomeHtml(owner) {
-    const sub = subPlans(); const on = sub ? sub.filter((p) => ['trial', 'active', 'cancelled'].includes(p.status)) : [];
-    const none = sub && !on.length && sub.some((p) => p.status === 'available');
-    const plansHtml = !sub ? `<p class="muted small" role="status">${S.homeReady ? 'Your plan isn’t available right now.' : 'Loading your plan…'}</p>`
-      : `<div class="cxplans">${sub.map((p) => `<div class="cxplan" data-plan="${p.plan}"><img src="/assets/icons/${p.plan === 'pro' ? 'col-pro-tools' : 'col-business-tools'}.svg" alt="" width="40" height="40"><div><b>${esc(p.name)}</b><span class="cxst">${planStateLine(p)}</span></div>${subAction(p, owner)}</div>`).join('')}</div>
-        ${on.some((p) => p.status === 'trial') ? '<p class="muted small">No payment is required during your free trial.</p>' : ''}`;
-    const win = onWindows();
-    const central = `<section class="cxcard" id="cxcentral" aria-labelledby="cxcentralh"><img src="/assets/icons/central.svg" alt="" width="48" height="48">
-      <div><h2 id="cxcentralh">Get Riyeser Central</h2><p>Your home screen on a Windows computer. Log in with ${esc(S.user.email || 'your email')}, and it installs your applications.</p>
-      <div class="cxbtns">${win ? '<a class="btn p" id="cxdl" href="/download/central.html">Download for Windows</a>' : ''}
-        <button class="btn${win ? '' : ' p'}" id="cxmail">Email me the download link</button><button class="btn" id="cxcopy">Copy link</button></div>
-      ${win ? '' : '<p class="muted small">Riyeser Central runs on Windows 10 and 11. Open the link on your Windows computer.</p>'}</div></section>`;
-    const tiles = on.flatMap((p) => (PLAN_APPS[p.plan] || []).map(([icon, name, key]) => ({ icon, name, plan: p.name, key, status: p.status })));
-    const appsHtml = `<section class="cxapps" aria-labelledby="cxappsh"><h2 id="cxappsh">Your applications</h2>
-      ${tiles.length ? `<div class="cxtiles">${tiles.map((x) => `<a class="cxtile" href="${x.key === 'link' ? '#' : x.key === 'pro' ? '/pro/' : `/download/${x.key === 'accounting' ? 'accounting-plus' : x.key}.html`}"${x.key === 'link' ? ' data-cxopen="link"' : ''}><img src="/assets/icons/${x.icon}.svg" alt="" width="40" height="40"><span><b>${esc(x.name)}</b><small>${esc(x.plan)}</small></span></a>`).join('')}</div>`
-        : `<p class="muted">${sub ? 'Choose what to try: press Start free trial on Business Suite or Pro Tools above. Each is free for 30 days.' : ''}</p>`}
-      <p class="muted small">Always free: <a href="/download/central.html">Riyeser Central</a> and the <a href="/tools/">Free Tools</a>.</p></section>`;
-    return `<section class="cxsec" id="cx-home" aria-labelledby="cxhomeh">
-      <h1 id="cxhomeh">Welcome${(S.people.find((x) => x.user_id === S.user.id) || {}).display_name ? ', ' + esc((S.people.find((x) => x.user_id === S.user.id) || {}).display_name.split(' ')[0]) : ''}</h1>
-      ${S.welcome ? '<p class="cxready" role="status">Your account is ready.</p>' : ''}
-      <div class="cxgrid"><section class="cxcard cxsub" id="cxsub" aria-labelledby="cxsubh"><div><h2 id="cxsubh">${none ? 'Choose what to try' : 'Your subscription'}</h2>${none ? `<p class="muted small">${owner ? 'Each plan is free for 30 days from when you start it. No card needed.' : 'The owner chooses which plans to try.'}</p>` : ''}${plansHtml}</div></section>${central}</div>
-      ${appsHtml}</section>`;
-  }
   // Your products (owner, 9 Dec 2026: no Riyeser Central; each program runs on its own). Logging in to a program with this
   // account starts that product's 30-day free trial for the business, once (activate_product); this lists where each stands.
-  const PRODUCT_PAGES = { invoices: 'invoices', pos: 'pos' };
   function productLine(p) {
     const st = p.status;
     if (st === 'trial') return `Free trial: ${p.days_left === 1 ? '1 day' : (p.days_left || 0) + ' days'} left${p.trial_ends ? ` (ends ${esc(longDay(p.trial_ends))})` : ''}.`;
@@ -1296,35 +1213,11 @@
     if (st === 'ended') return 'Free trial ended. Your records are kept.';
     return 'Download it, then log in to it with this account: that starts your 30-day free trial. No card needed.';
   }
-  function cxProductsHtml() {
-    const list = Array.isArray(S.homeProducts) ? S.homeProducts : null;
-    const rows = list ? list.map((p) => {
-      const page = PRODUCT_PAGES[p.module];
-      return `<li class="cxprod" data-product="${esc(p.module)}"><div><b>${esc(p.name || p.module)}</b> <span class="cxpst cxpst-${esc(p.status || 'available')}">${esc({ trial: 'Free trial', active: 'Paid', cancelled: 'Cancelled', ended: 'Trial ended' }[p.status] || 'Not started')}</span>
-        <p class="muted small">${productLine(p)}</p></div>${page ? `<a class="btn sm" href="/products/${page}.html">${p.status === 'available' ? 'Download' : 'Details'}</a>` : ''}</li>`;
-    }).join('') : '';
-    return `<section class="cxcard" id="cxproducts" aria-labelledby="cxproductsh"><div><h2 id="cxproductsh">Your products</h2>
-      ${list ? (rows ? `<ul class="cxprods">${rows}</ul>` : '<p class="muted small">No products yet.</p>') : `<p class="muted small">${S.homeReady ? 'Your products couldn’t be loaded. Refresh the page to try again.' : 'Loading…'}</p>`}
-      <p class="muted small">Each program is free for 30 days from when someone in your business first signs in to it with their Riyeser account.</p></div></section>`;
-  }
-  // While Riyeser is rebuilt (APPS_ON off): a welcome and a plain note instead of plans, Central and the applications.
-  function cxFreshHtml() {
-    const me = S.people.find((x) => x.user_id === S.user.id) || {};
-    return `<section class="cxsec" id="cx-home" aria-labelledby="cxhomeh">
-      <h1 id="cxhomeh">Welcome${me.display_name ? ', ' + esc(me.display_name.split(' ')[0]) : ''}</h1>
-      ${S.welcome ? '<p class="cxready" role="status">Your account is ready.</p>' : ''}
-      ${cxProductsHtml()}
-      <section class="cxcard" id="cxfresh" aria-labelledby="cxfreshh"><div><h2 id="cxfreshh">New Riyeser apps are on the way</h2>
-        <p>We’re rebuilding Riyeser from the ground up. Your account, your business details and your people are kept here, and nothing you had is deleted.</p>
-        <p class="muted small">Questions? Email <a href="mailto:info@riyeser.com">info@riyeser.com</a>.</p></div></section></section>`;
-  }
   // ------------------------------------------------------------------ the customer portal (owner, 9 Dec 2026)
   // "Customer portal … clean, customers like the interface": the signed-in home is a portal with a side menu, opening on
   // My Apps. Tabs (the address's #part): My Apps · Team · Billing · Access codes · Support · Account. Everything is the
   // real data and the same calls as before (my_products, members.programs, person invites, join requests, my_billing,
-  // refunds, help requests). PORTAL_ON false brings back the older home (drawHome below); window.__RIYESER_OLD_HOME is
-  // for the tests of that older home only (team/test/apps-on.js sets it).
-  const PORTAL_ON = window.__RIYESER_OLD_HOME !== true;
+  // refunds, help requests).
   const PT_APPS = {   // the apps on riyeser.com today (website/content/products.mjs): colour, words, where they open
     invoices: { name: 'Invoices', color: '#2563eb', icon: 'invoices', text: 'Quotes, invoices and getting paid', users: '3 users included · one bookkeeper free', open: '/invoices/', file: 'RiyeserInvoices-Setup.exe', page: '/products/invoices.html' },
     pos: { name: 'POS', color: '#059669', icon: 'pos', text: 'The till for your counter', users: 'Unlimited cashiers', file: 'RiyeserPOS-Setup.exe', page: '/products/pos.html' },
@@ -1565,75 +1458,7 @@
     $app.querySelectorAll('[data-q]').forEach((b) => b.onclick = () => { const r = find(b.dataset.q); if (!r) return;
       getHelp(S.team.id, { topic: 'billing', subject: `Question about ${r.ref}`, message: `About ${r.ref} (${money(r.amount)}, ${shortDay(r.at)}): ` }); });
   }
-  window.addEventListener('hashchange', () => { if (PORTAL_ON && S.home && S.team && $app.querySelector('.pt')) drawPortal(true); });
-  function drawHome(top) {
-    if (PORTAL_ON) return drawPortal(top);
-    tabIcon(false); document.title = 'Riyeser';
-    const admin = isAdmin(); const t = S.team; const me = S.people.find((p) => p.user_id === S.user.id) || {};
-    const solo = t.kind === 'personal'; const team = !solo || S.people.length > 1 || S.requests.length > 0;
-    const owner = isOwner(); const ready = !!S.homeReady;
-    const lic = S.homeLic && S.homeLic.modules ? S.homeLic : null;
-    $app.className = 'acct home'; if (top) window.scrollTo(0, 0);
-    const nav = [['cx-home', 'Home', 'home'], ...(APPS_ON ? [['cx-apps', 'Apps', 'grid']] : []), ...(owner && APPS_ON ? [['cx-billing', 'Billing', 'card']] : []), ['cx-account', 'Account', 'user']];
-    $app.innerHTML = `<header class="htop"><a class="hbrand" href="/" aria-label="Riyeser">${wordmark(false)}</a>
-        ${S.teams.length > 1 ? `<select id="hsw" aria-label="Switch business">${S.teams.map((x) => `<option value="${x.id}"${x.id === t.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}
-        <a class="hlink" href="/help.html">Help</a><button class="btn sm" id="hout">Log out</button></header>
-      <div class="cxwrap"><nav class="cxnav" aria-label="Your account">${nav.map(([id, l, i]) => `<a href="#${id}" data-cxnav="${id}"><span class="cxni" aria-hidden="true">${CX_ICONS[i]}</span>${l}</a>`).join('')}</nav>
-      <main class="hmain cx" id="cxhome">
-        ${APPS_ON ? cxHomeHtml(owner) : cxFreshHtml()}
-        ${APPS_ON ? `<section class="cxsec" id="cx-apps" aria-labelledby="cxappsh2"><h2 class="cxh" id="cxappsh2">Apps</h2>
-        ${APPS_ON ? `<h3 class="hsec">Applications for your computer <small>Start with Riyeser Central: it installs and updates the rest.</small></h3>
-        <div class="happs">${APPS.map(([id, n, d, file, key]) => `<a class="happ" href="${REL}${file}"><img src="/assets/icons/${id}.svg" alt=""><div><b>${n}</b><small>${d}</small>${owner || key === 'free' ? licLine(lic, key) : ''}</div><span class="go">Download</span></a>`).join('')}</div>
-        <p class="muted small hfoot">Windows 10 and 11. <a href="/help.html">Help Centre</a> · <a href="/pricing.html">Pricing</a></p>` : ''}</section>` : ''}
-        ${owner && APPS_ON ? `<section class="cxsec" id="cx-billing" aria-labelledby="cxbillh"><h2 class="cxh" id="cxbillh">Billing</h2>
-        ${lic ? `<h3 class="hsec" id="hplanv">Your plan <small>${lic.seats ? `${peopleText(lic)}${lic.early_bird ? ' · founding price' : ''} · ` : ''}${S.billing ? 'To add applications or pay, use Billing below.' : 'To change your plan, contact Riyeser.'}</small></h3>
-        <div class="hplan">${[['basic', 'Accounting Basics'], ['plus', 'Accounting Plus'], ['bookings', 'Bookings'], ['calls', 'Riyeser Link Chat'], ['payroll', 'Payroll'], ['pos', 'POS']]
-          .filter(([k]) => lic.modules[k] && lic.modules[k].status !== 'available').map(([k, n]) => `<div><span>${n}</span><span class="hpst">${licLine(lic, k)}${S.billing && (lic.modules[k].status === 'trial' || practiceMod(k)) ? ` <button class="btn sm p" data-buynow="${k}">Buy now</button>` : ''}</span></div>`).join('')}</div>` : ''}
-        ${billingHtml()}</section>` : ''}
-        ${!ready && (owner || admin) ? '<p class="muted small hloading" id="hloading" role="status">Loading your plan and billing…</p>' : ''}
-        <section class="cxsec" id="cx-account" aria-labelledby="cxacch"><h2 class="cxh" id="cxacch">Account</h2>
-        ${needs2step() ? '<button class="hnag" id="hmfa">Enable <b>two-factor authentication</b> to approve people, change access and manage billing. It takes 2 minutes.</button>' : ''}
-        <section class="hco"><div><small>${solo ? 'Your account' : 'Your business'}</small><h2>${esc(t.name)}</h2>
-          <div class="cid"><small>${solo ? 'Your Riyeser ID' : 'Business ID'}</small><span class="code">${esc(t.company_code || '')}</span><button class="btn sm" id="hcp">Copy</button></div>
-          <p class="muted small">${solo ? 'Your Riyeser applications link to your account with this ID.' : 'People you invite join with an email invitation. Someone who only has this ID asks to join, and you approve them.'}</p>
-          <dl class="hkv">${[['ABN / TIN / Tax ID', t.tax_number], ['Address', t.address], ['Phone', t.phone], ['Email', t.email], ['Country', t.country]]
-            .map(([k, v]) => `<dt>${k}</dt><dd>${v ? esc(v) : `<span class="muted">${admin ? 'Not added yet' : '—'}</span>`}</dd>`).join('')}</dl></div>
-          <div class="hacts"><button class="btn" id="hco">${admin ? (solo ? 'Edit my details' : 'Edit business details') : 'Business details'}</button>${admin && team ? `<button class="btn" id="hppl">People · ${S.people.length}</button>
-          <button class="btn" id="hreq">Join requests${S.requests.length ? ` <span class="badge">${S.requests.length}</span>` : ''}</button><button class="btn" id="hhist">History</button>` : ''}
-          <button class="btn" id="hsec">Security</button><button class="btn" id="hpw">Change password</button></div></section>
-        ${myDetailsHtml(me, admin)}
-        ${helpHtml()}</section>
-      </main></div>`;
-    const on = (sel, fn) => { const el = $app.querySelector(sel); if (el) el.onclick = fn; };
-    $app.querySelectorAll('[data-buynow]').forEach((b) => b.onclick = () => addToPlan({ add: [b.dataset.buynow], buy: true, buyNow: true }));
-    on('#hout', async () => { await api.signOut(); S.team = null; gate(); });
-    on('#hco', () => companyInfo(false));
-    on('#hsetupx', () => { try { localStorage.setItem('riyeser.setup.hidden.' + t.id, '1'); } catch { /* not remembered */ } const el = $app.querySelector('#hsetup'); if (el) el.remove(); });
-    $app.querySelectorAll('[data-setup]').forEach((b) => b.onclick = { details: () => companyInfo(false), mfa: security, people: mg(peopleAccess),
-      pc: () => { location.href = '/download/central.html'; }, plan: () => addToPlan({ buy: false }) }[b.dataset.setup]);
-    on('#hppl', mg(peopleAccess)); on('#hreq', mg(joinRequests)); on('#hhist', mg(showHistory)); on('#hsec', security); on('#hpw', changePassword); on('#hmfa', security);
-    on('#hcp', async () => { try { await navigator.clipboard.writeText(t.company_code); $app.querySelector('#hcp').textContent = 'Copied'; } catch { /* nothing */ } });
-    const sw = $app.querySelector('#hsw'); if (sw) sw.onchange = () => loadTeam(sw.value);
-    on('#hhelp', () => getHelp()); on('#hsupchat', () => getHelp(undefined, { chat: true })); on('#hreport', () => reportIssue()); on('#hrefund', () => (needs2step() ? security() : requestRefund()));
-    on('#hmine', () => editMyDetails(me)); on('#hmemail', changeMyEmail); on('#hmjoin', () => setupTeam('', 'join')); on('#hmbiz', () => companyInfo(false));
-    $app.querySelectorAll('[data-ticket]').forEach((b) => b.onclick = () => openTicket(b.dataset.ticket));
-    wireBilling($app);
-    // Home: start a trial, choose how to pay, get Central, open Link from its tile; the side/bottom menu scrolls to its part
-    $app.querySelectorAll('[data-cxtrial]').forEach((b) => b.onclick = async () => { b.disabled = true;
-      try { const r = await api.startPlanTrial(t.id, b.dataset.cxtrial); S.homeFor = null; S.homeLic = undefined; await renderHome(); phMsg(`Your free trial has started. It ends on ${longDay(r.trial_ends)}.`, 'ok'); }
-      catch (err) { b.disabled = false; phMsg(plainError(err), 'err'); } });
-    $app.querySelectorAll('[data-cxbuy]').forEach((b) => b.onclick = () => addToPlan({ add: [b.dataset.cxbuy === 'pro' ? 'basic' : 'plus'], buy: false }));
-    $app.querySelectorAll('[data-cxopen="link"]').forEach((a) => a.onclick = (e) => { e.preventDefault(); const c = $app.querySelector('#hchat'); if (c) c.click(); });
-    const dl = location.origin + '/download/central.html';
-    on('#cxcopy', async () => { try { await navigator.clipboard.writeText(dl); phMsg('Link copied. Open it on your Windows computer.', 'ok'); } catch { phMsg(dl, 'ok'); } });
-    on('#cxmail', async () => { const b = $app.querySelector('#cxmail'); b.disabled = true;
-      try { const r = await api.emailMeDownload(); phMsg(`Sent to ${r.sent_to}. Open it on your Windows computer.`, 'ok'); } catch (err) { phMsg(plainError(err), 'err'); } b.disabled = false; });
-    $app.querySelectorAll('[data-cxnav]').forEach((a) => a.onclick = (e) => { e.preventDefault(); const el = document.getElementById(a.dataset.cxnav); if (el) el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
-      $app.querySelectorAll('[data-cxnav]').forEach((x) => x.removeAttribute('aria-current')); a.setAttribute('aria-current', 'true'); });
-    if (!ready) return;   // ?help, ?add, ?paid… open once the help requests and billing are in
-    if (params.has('help') && !S.helpShown) helpLink();
-    else billingLinks();
-  }
+  window.addEventListener('hashchange', () => { if (S.home && S.team && $app.querySelector('.pt')) drawPortal(true); });
   // riyeser.com/account/?help opens Get help; ?help#T-10234 (the link in our emails) opens that request; ?help#report opens Report an issue.
   function helpLink() {
     const h = decodeURIComponent(location.hash.replace(/^#/, '')).toUpperCase();
@@ -2053,8 +1878,6 @@
   // "3:00 pm Fri" this week, else "3:00 pm Fri 5 Dec"
   const byWhen = (t) => { const d = new Date(t); const tm = d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }).replace(/\s?([ap])\.?m\.?/i, ' $1m').toLowerCase();
     const soon = Math.abs(d - Date.now()) < 6 * 864e5; return `${tm} ${d.toLocaleDateString('en-AU', { weekday: 'short' })}${soon ? '' : ' ' + d.toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })}`; };
-  const RSTATUS = { submitted: ['Received', ''], reviewing: ['Being looked at', ''], approved: ['Approved', 'ok'], partly_approved: ['Partly approved', 'ok'],
-    declined: ['Not approved', 'bad'], paid: ['Paid', 'ok'] };
   const REFUND_FOR = ['Invoices', 'Accounting Basics', 'Accounting Plus', 'Bookings', 'Riyeser Link Chat', 'Payroll', 'POS', 'As Built', 'My whole plan', 'Something else'];
   const REFUND_WHY = [['mistake', 'I was charged by mistake'], ['didnt_work', 'It didn\'t work for me'], ['cancelled', 'I cancelled'], ['duplicate', 'I was charged twice'], ['other', 'Something else']];
   const pill = (map, st) => { const [l, c] = map[st] || [st, '']; return `<span class="pl${c ? ' ' + c : ''}">${esc(l)}</span>`; };
@@ -2064,16 +1887,6 @@
     // refunds show amounts, so only the owner sees and asks for them (the database checks this too)
     [S.tickets, S.refunds] = await Promise.all([api.myTickets().catch(() => null),
       S.team && isOwner() && !needs2step() ? api.myRefunds(S.team.id).catch(() => null) : (S.team && isOwner() ? [] : null)]);
-  }
-  function helpHtml() {
-    const unread = (S.tickets || []).reduce((a, t) => a + Number(t.unread || 0), 0);
-    return `<h3 class="hsec">Help${unread ? ` <span class="badge">${unread}</span>` : ''} <small>Stuck, or something not right? Ask us. We usually reply within one business day.</small></h3>
-      <div class="hhelp"><button class="btn p" id="hhelp">💬 Get help</button>${S.tickets !== null && api.supportChat ? '<button class="btn" id="hsupchat">🟢 Chat with Riyeser Support</button>' : ''}${S.tickets !== null && S.team ? '<button class="btn" id="hreport">🛠 Report an issue</button>' : ''}${S.refunds !== null && S.tickets !== null && isOwner() ? '<button class="btn" id="hrefund">↩️ Request a refund</button>' : ''}<a class="btn" href="/help.html">📖 Help Centre</a></div>
-      ${S.tickets && S.tickets.length ? `<h3 class="hsec">Your help requests</h3><div class="hplan htix">${S.tickets.map((t) => `<button class="htk" data-ticket="${esc(t.id)}">
-        <span>${t.from_riyeser ? '<span class="pl riy">Message from Riyeser</span> ' : ''}<b>${esc(t.subject)}</b><small>${esc(t.ref)}${t.product ? ` · ${esc(PRODUCT_NAMES[t.product] || t.product)}` : ''} · ${t.from_riyeser ? (t.mine ? 'Riyeser wrote to you' : 'Riyeser wrote to someone in your business') : t.mine ? 'you asked' : 'asked by someone in your business'} · ${ago(t.updated_at)}</small>${t.next_update_due && t.status !== 'done' ? `<small class="hnu">We'll update you by ${esc(byWhen(t.next_update_due))}</small>` : ''}</span>
-        <span class="htr">${Number(t.unread) ? `<span class="badge" title="New reply from Riyeser">${t.unread} new</span>` : ''}${pill(TSTATUS, t.status)}</span></button>`).join('')}</div>` : ''}
-      ${S.refunds && S.refunds.length ? `<h3 class="hsec">Your refund requests</h3><div class="hplan hrf">${S.refunds.map((r) => `<div><span><b>${money2(r.amount, r.currency)} · ${esc(r.for_what)}</b>
-        <small>${esc(r.ref)}${r.period ? ` · ${esc(r.period)}` : ''} · ${ago(r.created_at)}${r.amount_approved != null && r.status !== 'declined' && r.status !== 'submitted' && r.status !== 'reviewing' ? ` · ${money2(r.amount_approved, r.currency)} approved` : ''}${r.decision_reason ? `<br>${esc(r.decision_reason)}` : ''}</small></span>${pill(RSTATUS, r.status)}</div>`).join('')}</div>` : ''}`;
   }
   function helpOff() {
     modal(`<h3>💬 Get help</h3><p>Asking for help from here is on its way. For now, the Help Centre has answers to common questions.</p>
@@ -2267,13 +2080,12 @@
     const IDLE = 15 * 60000; let last = 0; let fake = null; let timer = null;
     const now = () => fake || Date.now();
     const open = () => !!last && canMgmt() && now() - last < IDLE;
-    const inside = () => S.nav === 'manage' || S.nav === 'rings' || S.view === 'phones' || S.view === 'connections' || !!document.querySelector('.modal[data-mgmt]');
+    const inside = () => S.nav === 'manage' || !!document.querySelector('.modal[data-mgmt]');
     function touch() { if (open() && inside()) last = now(); }
     function lock() {
       const was = !!last; last = 0;
       document.querySelectorAll('.modal[data-mgmt]').forEach((m) => m.remove());
-      if (S.view === 'phones' || S.view === 'connections') { clearInterval(S.loTimer); S.view = null; S.cn = null; S.nav = 'manage'; if (S.home) { S.home = false; } render(); }
-      else if ((S.nav === 'manage' || S.nav === 'rings') && document.getElementById('lkshell')) renderMain();
+      if (S.nav === 'manage' && document.getElementById('lkshell')) renderMain();
       if (was) renderTop();
     }
     function check() { if (last && now() - last >= IDLE) lock(); }
@@ -2717,7 +2529,6 @@
   // are the tiles on its Overview and the buttons in its sections. Nothing new on the server: every change still goes
   // through the same functions, which check the business, the role and two-step log-in again.
   const CCX = window.RiyeserCC;
-  if (CCX && CCX.setIcons) CCX.setIcons((k) => `/assets/icons/${k}.svg`);
   async function loadCc() {
     const ws = S.team.id; const soft = (p) => p.catch(() => null);
     const today = new Date(); const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -2785,8 +2596,8 @@
   function wireMgTools(el) {
     const on = (id, fn) => { const b = el.querySelector(id); if (b) b.onclick = fn; };
     const t = (id, fn) => on(id, () => (Mgmt.open() ? fn() : renderMain()));
-    t('#coppl', MG_TOOLS.people); t('#coreq', MG_TOOLS.requests); t('#coinfo', MG_TOOLS.company); t('#mgbr', MG_TOOLS.branches); t('#cophones', MG_TOOLS.phones); t('#coconn', MG_TOOLS.connections);
-    t('#cosec', MG_TOOLS.security); t('#cohist', MG_TOOLS.history); t('#coplan', MG_TOOLS.billing); t('#mgrg', MG_TOOLS.rings); on('#rgnotego', MG_TOOLS.rings);
+    t('#coppl', MG_TOOLS.people); t('#coreq', MG_TOOLS.requests); t('#coinfo', MG_TOOLS.company); t('#mgbr', MG_TOOLS.branches);
+    t('#cosec', MG_TOOLS.security); t('#cohist', MG_TOOLS.history); t('#coplan', MG_TOOLS.billing);
   }
   function mountCc(root) {
     const cc = CCX.create(root, { model: ccModel, ctx: ccCtx, act: (...a) => act(...a), afterRender: () => wireMgTools(root) });
@@ -3006,7 +2817,7 @@
     try { due = Date.now() - Number(localStorage.getItem(k) || 0) > 3600e3; if (due) localStorage.setItem(k, String(Date.now())); } catch { /* private mode */ }
     if (due) Promise.resolve().then(() => api.touch()).catch(() => {});
   }
-  setInterval(async () => { if (S.team && isAdmin() && !document.hidden) { const n = await loadRequests().catch(() => S.requests); if (n.length !== S.requests.length) { S.requests = n; renderSide(); if (S.home && !S.view && $app.querySelector('.hmain')) drawHome(false); } } }, 60000);
+  setInterval(async () => { if (S.team && isAdmin() && !document.hidden) { const n = await loadRequests().catch(() => S.requests); if (n.length !== S.requests.length) { S.requests = n; renderSide(); if (S.home && !S.view && $app.querySelector('.hmain')) drawPortal(false); } } }, 60000);
   window.RiyeserTeam = { state: S, demo: DEMO, companyInfo, peopleAccess, joinRequests, security, showHistory, getHelp, reportIssue, requestRefund, settingsMenu,
     theme: Theme, appearance, changePassword, setNav,
     // tests: the Management lock (tick moves its clock on, e.g. 16 minutes, to check it locks again)

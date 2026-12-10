@@ -71,33 +71,4 @@ for (const f of websiteFiles.filter((f) => f.endsWith('.html') && f !== '404.htm
 // already minified with its CSP applied, so skip those files - re-minifying could change a byte and break a hash.
 await minifyDir(OUT, new Set(websiteFiles.map((f) => join(OUT, f))));
 
-// 4. User manuals as PDFs: print each manuals/<id>.html with a Chrome or Edge browser (GitHub's publish runner has
-// Chrome). With no browser here, the manuals stay as printable pages (they have a Print button) and no PDF link is shown.
-{
-  const { existsSync } = await import('node:fs');
-  const { pathToFileURL } = await import('node:url');
-  const browsers = [process.env.CHROME_PATH, '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser',
-    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
-    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].filter(Boolean);
-  const browser = browsers.find((b) => existsSync(b));
-  const dir = join(OUT, 'manuals');
-  const pages = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.html') && readFileSync(join(dir, f), 'utf8').includes('id="pdfslot"')) : [];   // only real manuals (old addresses are forwarding pages)
-  let made = 0;
-  for (const f of pages) {
-    const id = f.replace(/\.html$/, ''); const pdf = join(dir, `riyeser-${id}-manual.pdf`);
-    if (browser) {
-      try {
-        execFileSync(browser, ['--headless=new', '--no-sandbox', '--disable-gpu', '--no-pdf-header-footer', '--virtual-time-budget=4000',
-          `--print-to-pdf=${pdf}`, pathToFileURL(join(dir, f)).href], { stdio: 'ignore', timeout: 120000 });
-      } catch (e) { console.warn(`Manual PDF for ${id} not made: ${e.message.split('\n')[0]}`); }
-    }
-    if (existsSync(pdf) && statSync(pdf).size > 2000) {
-      const html = readFileSync(join(dir, f), 'utf8');
-      writeFileSync(join(dir, f), html.replace('<span id="pdfslot"></span>', `<a href="riyeser-${id}-manual.pdf" download>Download PDF</a>`));
-      made++;
-    }
-  }
-  console.log(browser ? `User manuals: ${made} of ${pages.length} PDFs made` : `User manuals: ${pages.length} printable pages (no Chrome or Edge here, so no PDFs)`);
-}
-
 console.log('Combined site ready in', OUT);

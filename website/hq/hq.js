@@ -10,7 +10,7 @@
   const CONFIGURED = !!(CFG.supabaseUrl && CFG.supabaseKey);
   const DEMO = new URLSearchParams(location.search).has('demo') || !CONFIGURED;
   // Owner, 9 Dec 2026: no programs while Riyeser is rebuilt. Products & Pricing and Downloads are hidden (HQ's other
-  // pages and every customer record stay). Set APPS_ON back to true to bring them back; __RIYESER_APPS_ON is for tests.
+  // pages and every customer record stay). Set APPS_ON back to true to bring them back (nothing sets __RIYESER_APPS_ON).
   const APPS_ON = window.__RIYESER_APPS_ON === true;
   // P3-022 (owner, 1 Dec 2026): the new layout is the normal HQ. ?v2=0 switches to the classic HQ (remembered on this
   // browser) and ?v2=1 switches back. If hq-v2.js can't load, the classic HQ is used.
@@ -150,7 +150,6 @@
     expired: ['Expired (no answer)', ''], done: ['Done', 'ok'], failed: ['Didn\'t work', 'bad'] };
   const rfixLabel = (act, prog) => (act === 'repair_program' ? `Repair ${APP_NAME[prog] || prog}` : RFIX[act] || act);
   const PERMS = PERM_GROUPS.flatMap(([, list]) => list.map(([k, l]) => [k, l]));
-  const PERM_HINT = Object.fromEntries(PERM_GROUPS.flatMap(([, list]) => list.map(([k, , h]) => [k, h])));
   const permLabel = (k) => (PERMS.find((x) => x[0] === k) || [k, k])[1];
   // Only the Owner can give these (SEC-010), and nobody can ever be given what's on NEVER (the database refuses it too).
   const OWNER_ONLY = ['invoices.email', 'prices.manage'];
@@ -278,7 +277,6 @@
         catch (e) { if (!missing(e)) throw e; return rpc('hq_companies', { search: search || '' }); }
       },
       company: (ws) => rpc('hq_company', { ws }), setCallsPaid: (ws, until) => rpc('hq_set_calls_paid', { ws, until }),
-      addNote: (ws, body) => rpc('hq_add_note', { ws, body }),
       async staff() { try { return (await rpc('hq_team')).staff; } catch (e) { if (!missing(e)) throw e; return rpc('hq_staff_list'); } },
       team: () => rpc('hq_team'),
       addStaff: (email, name, role) => rpc('hq_add_staff', { staff_email: email, staff_name: name, staff_role: role }),
@@ -746,7 +744,6 @@
               practice: { live: paypalSeen.env === 'live', can_clear: me().role === 'owner', orders: practiceOf(ws).map((o) => o.ref), last_clear: (() => { const c = clears.filter((x) => x.ws === ws).pop(); return c ? { id: c.id, at: c.at, by: c.by, restored_at: c.restored_at || null } : null; })() } } : null,
             history: P.includes('audit.view') ? hist.filter((x) => x.workspace_id === ws) : null } }; },
       async setCallsPaid(ws, until) { cos.find((x) => x.id === ws).calls_paid_until = until + 'T23:59:59Z'; log('calls.paid_until', { workspace_id: ws, until }); },
-      async addNote(ws, body) { return this.noteAdd(ws, { kind: 'note', body }); },
       async staff() { return staffOut(); },
       async team() { return { all: PERMS.map((p) => p[0]), roles: Object.fromEntries(droles.map((r) => [r.key, permsFor(r.key)])), owner_only: OWNER_ONLY,
         role_list: droles.slice().sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name)).map((r) => ({ ...r, perms: permsFor(r.key), standard: r.builtin ? (r.key === 'owner' ? permsFor('owner') : STD[r.key]) : null, people: staff.filter((x) => x.role === r.key).length })),
