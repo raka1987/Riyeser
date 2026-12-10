@@ -48,8 +48,18 @@ class HttpTransport:
         self.opener = opener or urllib.request.urlopen
 
     def push(self, token, events):
-        body = json.dumps({"token": token, "events": events}).encode("utf-8")
-        req = urllib.request.Request(f"{self.url}/rest/v1/rpc/sync_push", data=body, method="POST", headers={
+        return self._rpc("sync_push", {"token": token, "events": events})
+
+    def pull(self, token):
+        """The changes an owner or admin made online for this PC's shop (stock and products, 11 Dec 2026)."""
+        return self._rpc("sync_pull", {"token": token})
+
+    def ack(self, token, results):
+        return self._rpc("sync_pull_ack", {"token": token, "results": results})
+
+    def _rpc(self, fn, args):
+        body = json.dumps(args).encode("utf-8")
+        req = urllib.request.Request(f"{self.url}/rest/v1/rpc/{fn}", data=body, method="POST", headers={
             "apikey": self.key, "Authorization": f"Bearer {self.key}", "Content-Type": "application/json"})
         try:
             with self.opener(req, timeout=self.timeout) as r:
@@ -100,8 +110,9 @@ def status(db, now=None):
 
 
 class Agent:
-    def __init__(self, path, transport=None, clock=time.time, connect=None):
+    def __init__(self, path, transport=None, clock=time.time, connect=None, applier=None):
         self.path = path
+        self.applier = applier          # does the changes made online (shop_changes.apply_all, in the program)
         self.transport = transport
         self.clock = clock
         self.connect = connect
@@ -147,6 +158,7 @@ class Agent:
         nxt = M.state_get(db, "next_at")
         if nxt and float(nxt) > self.clock() and not urgent:
             return max(1, float(nxt) - self.clock())
+        self._pull(db, token)
         rows = M.unsent(db, BATCH)
         if not rows:
             self._set(db, state="up_to_date", failures=0, next_at=None, last_error=None)
@@ -186,6 +198,26 @@ class Agent:
                   last_ok_at=now, last_try_at=now)
         return 1 if more else FAST
 
+    def _pull(self, db, token):
+        """Stock and products from online (owner, 11 Dec 2026): collect this shop's changes, do them (the program's
+        applier), and say how each went, with any earlier answer that didn't get through. No internet: next round."""
+        transport = self.transport or default_transport(db)
+        if self.applier is None or not hasattr(transport, "pull"):
+            return
+        from . import shop_changes as SC
+        try:
+            got = transport.pull(token) or {}
+            changes = [c for c in (got.get("changes") or []) if isinstance(c, dict) and c.get("id") is not None]
+            done = self.applier(changes) if changes else []
+            send = {r["id"]: r for r in SC.unanswered(db)}
+            send.update({r["id"]: r for r in done})
+            if send:
+                transport.ack(token, list(send.values()))
+                SC.answered(db, list(send))
+                db.commit()
+        except (Offline, Refused):
+            pass   # the push below says how the connection is
+
     def _set(self, db, **kv):
         for k, v in kv.items():
             M.state_put(db, k, v)
@@ -214,10 +246,20 @@ def start(app):
     if not path or path in _AGENTS or app.config.get("TESTING") or app.config.get("DEMO_MODE"):
         return None
     stop = threading.Event()
-    agent = Agent(path)
+    agent = Agent(path, applier=applier_for(app))
     threading.Thread(target=agent.run, args=(stop,), daemon=True, name="shop-sync").start()
     _AGENTS[path] = (agent, stop)
     return agent
+
+
+def applier_for(app):
+    """Changes made online are done inside the program (its company file, its books), one round at a time."""
+    def run(changes):
+        from . import shop_changes as SC
+        from .db import get_db
+        with app.app_context():
+            return SC.apply_all(get_db(), changes)
+    return run
 
 
 def agent_for(app):

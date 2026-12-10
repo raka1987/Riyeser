@@ -12,6 +12,8 @@ from . import admin_only
 
 bp = Blueprint("multishop", __name__, url_prefix="/multishop")
 
+CHANGE_WORDS = {"stock_adjust": "Stock count or adjustment", "stock_receive": "Delivery", "transfer_out": "Stock sent to another shop",
+                "transfer_in": "Stock from another shop", "product": "Product or price"}
 KIND_WORDS = {"sale": "Sale", "refund": "Refund", "return": "Return (no receipt)", "void": "Void",
               "till_close": "Till closed", "stock_snapshot": "Stock figures"}
 
@@ -50,5 +52,7 @@ def settings():
         return redirect(url_for("multishop.settings"))
     recent = db.execute("SELECT seq, kind, occurred_at, business_date, acked_at, refused, tries FROM sync_outbox"
                         " ORDER BY seq DESC LIMIT 25").fetchall()
+    from .. import shop_changes as SC
     return render_template("multishop/settings.html", site=M.site(db), st=S.status(db), recent=recent,
-                           kinds=KIND_WORDS, paused=M.state_get(db, "paused") == "1")
+                           kinds=KIND_WORDS, paused=M.state_get(db, "paused") == "1", online=SC.recent(db),
+                           change_words=CHANGE_WORDS)

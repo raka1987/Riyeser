@@ -46,5 +46,12 @@
 <td>{% if r.acked_at %}<span class="ms-chip ok"><i></i>Sent</span>{% elif r.refused %}<span class="ms-chip bad" title="{{ r.refused }}"><i></i>Turned down</span>{% else %}<span class="ms-chip warn"><i></i>Waiting{% if r.tries %} · tried {{ r.tries }}×{% endif %}</span>{% endif %}</td></tr>
 {% else %}<tr><td colspan="5" class="muted">Nothing yet. Each sale, refund, void and till close is added here.</td></tr>{% endfor %}
 </tbody></table></div></div>
+<div class="card" id="msOnline"><h3>Changes made online</h3>
+<p class="muted" style="margin-top:0">Stock and product changes the owner or an admin made in the Control centre (Shops). This PC does each one once, then sends fresh stock figures. The full record (who, when, why) is kept online.</p>
+<div class="ms-scroll"><table class="ms-tbl"><thead><tr><th class="n ms-hide-s">No.</th><th>What</th><th class="ms-hide-s">By</th><th>Why</th><th>Result</th></tr></thead><tbody>
+{% for c in online %}<tr><td class="n ms-hide-s">{{ c.id }}</td><td>{{ change_words.get(c.kind, c.kind) }}<br><small class="muted">{{ c.done_at[:16] }}</small></td><td class="ms-hide-s">{{ c.made_by or '' }}</td><td>{{ c.why or '' }}</td>
+<td>{% if c.ok %}<span class="ms-chip ok"><i></i>Done</span>{% else %}<span class="ms-chip bad"><i></i>Not done</span>{% endif %} <small>{{ c.result }}</small></td></tr>
+{% else %}<tr><td colspan="5" class="muted">None yet.</td></tr>{% endfor %}
+</tbody></table></div></div>
 {% endif %}
 {% endblock %}
