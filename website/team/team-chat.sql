@@ -5237,7 +5237,9 @@ begin
         -- active: counted (not replaced by a newer link of the same PC, seen in 60 days); the others show as Older PCs
         'active', public.pc_active(d), 'retired_at', d.retired_at, 'replaced_by', d.replaced_by) order by public.pc_active(d) desc, d.last_seen desc), '[]')
         from devices d where d.workspace_id = ws),
-    'licence', case when hq_can('licences.view') then licence_json(ws) end,
+    -- Invoices has its own product state (product_state), not in the programs' licence: added for HQ's Programs tab (11 Dec 2026)
+    'licence', case when hq_can('licences.view') then (select l || jsonb_build_object('modules', coalesce(l -> 'modules', '{}'::jsonb)
+        || jsonb_build_object('invoices', public.product_state(ws, 'invoices')::jsonb)) from (select licence_json(ws)::jsonb l) x) end,
     'monthly', case when hq_can('licences.view') then company_monthly(ws) end,
     'storage', case when hq_can('licences.view') then public.link_storage_json(ws) end,
     'requests_waiting', (select count(*) from join_requests j where j.workspace_id = ws and j.status = 'pending'),
@@ -17575,3 +17577,38 @@ end $$;
 revoke all on function public.sync_staff(text, jsonb), public.shop_staff(uuid) from public, anon;
 grant execute on function public.shop_staff(uuid) to authenticated;
 grant execute on function public.sync_staff(text, jsonb) to anon, authenticated;
+
+-- ============================================================================================ Each program reports itself
+-- Owner, 11 Dec 2026: Riyeser HQ's "PCs & programs" still listed the programs Riyeser Central last sent (Accounting,
+-- Bookings, Estimate, Link Office...), deleted on 9 Dec. Central isn't used any more, so Riyeser Invoices and POS (on
+-- `main`, riyeser/pc_report.py) say which of them runs on a PC when they log in and each time they refresh their plan.
+-- The PC's list keeps only live programs (riyeser_live_products) that a program reported itself ('at' set): what Central
+-- sent is dropped the first time. Anyone in the business can report for a PC of that business; a PC not linked yet is
+-- linked here (as link_device does), never one that belongs to another business.
+create or replace function public.report_program(ws uuid, device uuid, program text, version text, device_name text default null,
+                                                 platform text default null) returns void
+  language plpgsql security definer set search_path = public as $$
+declare d devices; v text := left(nullif(trim(coalesce(version, '')), ''), 40); nm text := left(nullif(trim(coalesce(device_name, '')), ''), 80);
+begin
+  if not is_member(ws) then raise exception 'You''re not in that company'; end if;
+  if program is null or not (program = any (public.riyeser_live_products())) then raise exception 'That isn''t a Riyeser program.'; end if;
+  perform pg_advisory_xact_lock(hashtext('report_program:' || device::text));
+  select * into d from devices where id = device;
+  if d.id is not null and d.workspace_id <> ws then raise exception 'This PC is linked to another business.'; end if;
+  if d.id is null then
+    insert into devices (id, workspace_id, user_id, device_name, platform, app_version)
+      values (device, ws, auth.uid(), coalesce(nm, 'A PC'), left(coalesce(platform, ''), 40), v);
+  end if;
+  update devices x set
+    programs = (select coalesce(jsonb_agg(e order by e ->> 'id'), '[]'::jsonb) from (
+                  select e from jsonb_array_elements(coalesce(x.programs, '[]'::jsonb)) e
+                  where jsonb_typeof(e) = 'object' and e ? 'at' and (e ->> 'id') <> program
+                    and (e ->> 'id') = any (public.riyeser_live_products())
+                  union all select jsonb_build_object('id', program, 'version', v, 'at', now())) y),
+    programs_at = now(), last_seen = now(), retired_at = null, replaced_by = null,
+    device_name = coalesce(nm, x.device_name)
+  where x.id = device;
+  perform retire_older_pcs(ws, device);
+end $$;
+revoke all on function public.report_program(uuid, uuid, text, text, text, text) from public, anon;
+grant execute on function public.report_program(uuid, uuid, text, text, text, text) to authenticated;

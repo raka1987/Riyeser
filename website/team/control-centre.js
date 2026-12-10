@@ -245,6 +245,9 @@
     'support.reported': 'reported an issue to Riyeser', 'support.reopened': 'told Riyeser an issue is still happening', 'support.fixed': 'confirmed an issue is fixed',
     'two_step.policy': 'changed the log-in rules', 'two_step.email_code': 'logged in with an emailed code',
   };
+  // Riyeser Link Chat and Link Office were deleted (owner, 9 Dec 2026): their old entries (desk phones, extensions, Do not
+  // disturb, ring groups, channels) stay in the Audit log but no longer fill Recent activity.
+  const shownAudit = (h) => !/^(link\.|ring_group\.|channel\.)/.test(String((h && h.action) || ''));
   /** One history row -> { who, what, about } in plain words. names: user id -> display name. */
   function auditLine(h, names = {}) {
     const d = h.details || {}; const v = (k) => (d[k] && typeof d[k] === 'object' && 'now' in d[k] ? d[k].now : d[k]);
@@ -295,12 +298,12 @@
     const item = (k, icon, label, attrs, n = 0) => `<button type="button" ${attrs}${cur === k ? ' class="on" aria-current="page"' : ''}>${ic(icon)}<span>${label}</span>${n ? `<i class="cc-nb">${n}</i>` : ''}</button>`;
     // someone who only sees Shops (and maybe Access): those, and Lock
     if (!ctx.admin && ctx.viewer) return sections(ctx).map((s) => item(s.id, s.icon, esc(s.label), `data-cc-nav="${s.id}"`)).join('')
-      + (ctx.chat ? `<button type="button" data-cc-act="link">${ic('home')}<span>Home</span></button>` : `<button type="button" data-cc-act="lock">${ic('lock')}<span>Lock</span></button>`);
+      + (ctx.chat ? `<button type="button" data-cc-act="link">${ic('grid')}<span>My Apps</span></button>` : `<button type="button" data-cc-act="lock">${ic('lock')}<span>Lock</span></button>`);
     // Riyeser Link Chat: its few sections along the bottom, and Chats to go back (no "More" page)
     if (ctx.chat) {
       const on = (k) => (state.sec === k && !state.more ? ' class="on" aria-current="page"' : '');
       return sections(ctx).map((s) => `<button type="button" data-cc-nav="${s.id}"${on(s.id)}>${ic(s.icon)}<span>${esc(s.id === 'overview' ? 'Home' : s.label)}</span>${b[s.id] ? `<i class="cc-nb">${b[s.id]}</i>` : ''}</button>`).join('')
-        + `<button type="button" data-cc-act="link">${ic('home')}<span>Home</span></button>`;
+        + `<button type="button" data-cc-act="link">${ic('grid')}<span>My Apps</span></button>`;
     }
     return item('home', 'home', 'Home', 'data-cc-nav="overview"') + (ctx.shops && sections(ctx).some((s) => s.id === 'shops') ? item('shops', 'store', 'Shops', 'data-cc-nav="shops"') : '')
       + (ctx.biz ? item('people', 'users', 'People', 'data-cc-nav="people"', b.people) : '')
@@ -345,7 +348,7 @@
       ctx.biz && ctx.online ? ['pc', 'See every PC', 'data-cc-go="devices:pcs"'] : null,
       ['send', 'Report an issue', 'data-cc-act="report"'],
     ].filter(Boolean);
-    const acts = (model.audit || []).slice(0, 5).map((h) => { const l = auditLine(h, names); return `<div class="cc-actrow"><time>${esc(ago(h.at, ctx.now))}</time><span><b>${esc(l.who)}</b> ${esc(l.what)}${l.about ? ` · ${esc(l.about)}` : ''}</span></div>`; }).join('');
+    const acts = (model.audit || []).filter(shownAudit).slice(0, 5).map((h) => { const l = auditLine(h, names); return `<div class="cc-actrow"><time>${esc(ago(h.at, ctx.now))}</time><span><b>${esc(l.who)}</b> ${esc(l.what)}${l.about ? ` · ${esc(l.about)}` : ''}</span></div>`; }).join('');
     const apps = pc ? pc.programs.slice(0, 5).map((p) => `<div class="cc-li"><span class="cc-lic">${chip(p.id)}</span><div class="cc-t"><b>${esc(p.name)}</b><small>${esc(p.version ? `Version ${p.version}` : 'Installed')}</small></div>${p.update ? pill('Update ready', 'warn') : pill('Up to date', 'ok')}</div>`).join('')
       : pcs ? perProgram(pcs).slice(0, 5).map((p) => `<div class="cc-li"><span class="cc-lic">${chip(p.id)}</span><div class="cc-t"><b>${esc(progName(p.id))}</b><small>On ${plural(p.pcs, 'PC')}${p.versions.length ? ` · ${p.versions.length === 1 ? `version ${esc(p.versions[0])}` : `${p.versions.length} versions`}` : ''}</small></div></div>`).join('') : '';
     return `${headHtml('Overview', `${esc(today)}${ctx.biz && mode === 'full' ? ' · every branch, managed from here' : ''}`, needs.length ? pill(`${needs.length} ${needs.length === 1 ? 'thing needs' : 'things need'} you`, 'warn') : pill('Nothing needs you', 'ok'))}
@@ -377,7 +380,7 @@
       ['user', 'Join requests', 'data-cc-go="people:requests"'],
       ['send', 'Report an issue', 'data-cc-act="report"'],
     ].filter(Boolean);
-    const acts = (model.audit || []).slice(0, 5).map((h) => { const l = auditLine(h, names); return `<div class="cc-actrow"><time>${esc(ago(h.at, ctx.now))}</time><span><b>${esc(l.who)}</b> ${esc(l.what)}${l.about ? ` · ${esc(l.about)}` : ''}</span></div>`; }).join('');
+    const acts = (model.audit || []).filter(shownAudit).slice(0, 5).map((h) => { const l = auditLine(h, names); return `<div class="cc-actrow"><time>${esc(ago(h.at, ctx.now))}</time><span><b>${esc(l.who)}</b> ${esc(l.what)}${l.about ? ` · ${esc(l.about)}` : ''}</span></div>`; }).join('');
     return `${headHtml('Overview', esc(today), needs.length ? pill(`${needs.length} ${needs.length === 1 ? 'thing needs' : 'things need'} you`, 'warn') : pill('Nothing needs you', 'ok'))}
       ${ctx.notice || ''}
       ${panel('Needs you', needs.length ? needs.map((n) => `<div class="cc-li"><span class="cc-ib ${tn(n.tone)}">${ic(n.icon)}</span><div class="cc-t"><b>${esc(n.title)}</b>${n.detail ? `<small>${esc(n.detail)}</small>` : ''}</div>${btn(esc(n.label), `data-cc-go="${n.go}"`, 'sm')}</div>`).join('')
@@ -388,7 +391,7 @@
           <p class="cc-p cc-meta cc-qnote">Invitations and join requests are emailed from Riyeser (info@riyeser.com). People who only have your Company ID ask to join, and you approve them here.</p>`)}
         ${panel('Recent activity', acts || (model.audit ? empty('Nothing yet', 'Changes to people, access and branches show here.') : empty('Needs a connection')), { right: model.audit ? go('Audit log', 'security', 'audit') : '' })}
       </div>
-      ${panel('Plans, billing and programs', `<p class="cc-p">Your plan, paying, your Riyeser programs and your PCs are in Riyeser home, not in the chat.</p>${btn('Open Riyeser home', 'data-cc-act="home"', 's')}`)}
+      ${panel('Plans, billing and programs', `<p class="cc-p">Your plan, paying and your Riyeser programs (Invoices and POS) are in My Apps.</p>${btn('Open My Apps', 'data-cc-act="link"', 's')}`)}
       ${ctx.tools ? panel('Tools', ctx.tools) : ''}`;
   }
   /** From the PCs' own reports: program -> how many PCs have it, and which versions. */
