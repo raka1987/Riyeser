@@ -23,6 +23,8 @@ assert.ok(!h.includes('data-cc-act="stock-form"') && !h.includes('product-edit')
 assert.ok(text(h).includes('Only the owner or an admin'));
 m.shopChanges = { can_change: false, changes: [] };
 assert.ok(!page(admin, { tab: 'stock' }).includes('data-cc-act="stock-form"'), 'the server says no: no buttons');
+m.shopChanges = null;
+assert.ok(!page(admin, { tab: 'stock' }).includes('data-cc-act="stock-form"'), 'no record from the server (not updated yet): read only');
 m.shopChanges = { can_change: true, changes: [] };
 
 // the forms
