@@ -1227,7 +1227,8 @@
   // refunds, help requests).
   const PT_APPS = {   // the apps on riyeser.com today (website/content/products.mjs): colour, words, where they open
     invoices: { name: 'Invoices', color: '#2563eb', icon: 'invoices', text: 'Quotes, invoices and getting paid', users: '3 users included · one bookkeeper free', open: '/invoices/', file: 'RiyeserInvoices-Setup.exe', page: '/products/invoices.html' },
-    pos: { name: 'POS', color: '#059669', icon: 'pos', text: 'The till for your counter', users: 'Unlimited cashiers', file: 'RiyeserPOS-Setup.exe', page: '/products/pos.html' },
+    // POS online (owner, 11 Dec 2026: "work in a similar fashion" to Invoices): Open goes to its online back office (Shops)
+    pos: { name: 'POS', color: '#059669', icon: 'pos', text: 'The till for your counter', users: 'Unlimited cashiers', cc: 'shops', file: 'RiyeserPOS-Setup.exe', page: '/products/pos.html' },
   };
   const PT_PROGS = ['invoices', 'pos'];   // apps a person can be given (members.programs; null = every program)
   const ALL_PROGS = ['accounting-basics', 'accounting', 'pos', 'invoices', 'bookings', 'estimate', 'payroll', 'link', 'documents', 'pdf', 'asbuilt'];
@@ -1254,7 +1255,7 @@
       return `<article class="pt-app" style="--acc:${a.color}" data-app="${esc(p.module)}"><div class="pt-apph">${a.icon !== 'grid' ? `<img src="/assets/icons/${a.icon}.svg" alt="" width="52" height="52">` : ''}<div><h2>${esc(a.name)}</h2><span>${esc(a.text)}</span></div><span class="pl ${cls}">${st}</span></div>
         <p class="pt-line">${productLine(p)}</p>
         <div class="pt-stats"><div><small>Status</small><b>${p.status === 'trial' ? `${p.days_left || 0} days left` : st}</b></div><div><small>People using it</small><b>${users}</b></div><div><small>${p.status === 'active' ? 'Paid until' : 'Trial ends'}</small><b>${p.status === 'active' && p.paid_until ? esc(shortDay(p.paid_until)) : p.trial_ends ? esc(shortDay(p.trial_ends)) : '—'}</b></div></div>
-        <div class="pt-btns">${a.open ? `<a class="btn p acc" href="${a.open}?ws=${encodeURIComponent(S.team.id)}">Open ${esc(a.name)}</a>` : ''}${a.file ? `<a class="btn${a.open ? '' : ' p acc'}" href="${REL}${a.file}">${win ? 'Download for Windows' : 'Windows download'}</a>` : ''}${a.page ? `<a class="pt-more" href="${a.page}">What it does</a>` : ''}</div>
+        <div class="pt-btns">${a.open ? `<a class="btn p acc" href="${a.open}?ws=${encodeURIComponent(S.team.id)}">Open ${esc(a.name)}</a>` : ''}${a.cc && canMgmt() ? `<button type="button" class="btn p acc" data-pt-cc="${esc(a.cc)}">Open ${esc(a.name)} online</button>` : ''}${a.file ? `<a class="btn${a.open || (a.cc && canMgmt()) ? '' : ' p acc'}" href="${REL}${a.file}">${win ? 'Download for Windows' : 'Windows download'}</a>` : ''}${a.page ? `<a class="pt-more" href="${a.page}">What it does</a>` : ''}</div>
 </article>`; }).join('');
     const needs = [];
     if (admin && S.requests.length) needs.push(['team', `${S.requests.length} ${S.requests.length === 1 ? 'person wants' : 'people want'} to join`, S.requests.map((r) => r.display_name).slice(0, 3).join(', '), 'Review']);
@@ -1401,6 +1402,8 @@
     on('#hout', async () => { await api.signOut(); S.team = null; gate(); });
     const sw = $('#hsw'); if (sw) sw.onchange = () => { S.ptAccess = undefined; S.ptInvites = undefined; loadTeam(sw.value); };
     $$('[data-go]').forEach((b) => b.onclick = () => { location.hash = b.dataset.go; });
+    // POS online: its back office is the Control centre's Shops (takings, reports, stock, till staff, changes)
+    $$('[data-pt-cc]').forEach((b) => b.onclick = () => { S.ccWant = b.dataset.ptCc; S.ccState = { ...(S.ccState || {}), sec: b.dataset.ptCc, tab: 'today', more: false }; setNav('manage'); });
     $$('[data-copy]').forEach((b) => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copy); phMsg(`${esc(b.dataset.copy)} copied.`, 'ok'); } catch { phMsg(esc(b.dataset.copy), 'ok'); } });
     $$('[data-ticket]').forEach((b) => b.onclick = () => openTicket(b.dataset.ticket));
     // Team
@@ -2559,7 +2562,7 @@
   function ccCtx() {
     const d = S.ccData || {};
     return { host: 'web', chat: true, admin: isAdmin() && Mgmt.open(), viewer: canShops() && Mgmt.open(), perms: (S.myAccess || {}).perms || null, accessRole: (S.myAccess || {}).role || '', owner: isOwner(), biz: true, online: navigator.onLine !== false && [d.devs, d.lic, d.hist].some((x) => x != null), loading: !S.ccData || S.ccData.ws !== S.team.id, locked: true,
-      shops: !!(d.shops && (d.shops.sites || []).length), prices: { ...PRICE, ...Object.fromEntries(PLANS.flatMap((p) => p.mods.map((m) => [m, planPrice(p.id)]))) }, now: Date.now(), demo: DEMO, tools: mgToolsHtml(), notice: mgNoticeHtml() };
+      shops: !!(d.shops && (d.shops.sites || []).length), pos: (S.homeProducts || []).some((p) => p.module === 'pos' && ['trial', 'active'].includes(p.status)), prices: { ...PRICE, ...Object.fromEntries(PLANS.flatMap((p) => p.mods.map((m) => [m, planPrice(p.id)]))) }, now: Date.now(), demo: DEMO, tools: mgToolsHtml(), notice: mgNoticeHtml() };
   }
   function ccModel() {
     const d = S.ccData || {}; const t = S.team; const me = personOf(S.user.id) || {}; const arr = (x) => (Array.isArray(x) ? x : null);
@@ -2647,7 +2650,10 @@
     });
     S.ccDraw = () => { if (document.body.contains(root)) cc.draw({ keep: true }); };
     cc.draw();   // straight away with what this page already has; the rest is read and drawn in a moment
-    if (!S.ccData || S.ccData.ws !== S.team.id || Date.now() - S.ccData.at > 60000) loadCc().then(() => { if (document.body.contains(root)) cc.draw({ keep: true }); });
+    // a section asked for from My Apps (Open POS online → Shops) opens once its data has come
+    const want = () => { const w = S.ccWant; if (!w) return; if (CCX.sections(ccCtx()).some((x) => x.id === w)) { S.ccWant = ''; if (cc.state.sec !== w) cc.open(w); } };
+    want();
+    if (!S.ccData || S.ccData.ws !== S.team.id || Date.now() - S.ccData.at > 60000) loadCc().then(() => { if (document.body.contains(root)) { cc.draw({ keep: true }); want(); } });
   }
   function wireView(el) {
     const on = (id, fn) => { const b = el.querySelector(id); if (b) b.onclick = fn; };

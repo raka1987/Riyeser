@@ -11,6 +11,10 @@ const owner = { admin: true, owner: true, biz: true, online: true, host: 'web' }
 assert.ok(!ids(owner).includes('shops'), 'no shop online: no Shops');
 assert.ok(ids({ ...owner, shops: true }).includes('shops'), 'a shop online: Shops');
 for (const hidden of ['applications', 'billing']) assert.ok(!ids({ ...owner, shops: true }).includes(hidden), `${hidden} stays hidden`);
+// a business with POS on trial or paid but no shop online yet: Shops shows, saying how to turn online reports on
+assert.ok(ids({ ...owner, pos: true }).includes('shops'), 'POS business: Shops, to find how to start');
+const m0 = cc.sample(Date.now()); m0.shops = { ...m0.shops, sites: [], days: [], events: [], stock: [], devices: [] };
+assert.ok(cc.render(m0, { ...owner, pos: true }, { sec: 'shops', tab: 'today' }).includes('Turn on online reports'), 'the empty page says how');
 // someone People → Access lets see reports (a shop manager): Shops, once there is a shop
 assert.deepStrictEqual(ids({ viewer: true, biz: true, perms: { reports: true }, shops: true }), ['shops']);
 assert.deepStrictEqual(ids({ viewer: true, biz: true, perms: { reports: true } }), []);
