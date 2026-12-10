@@ -171,6 +171,7 @@
       async shopsEvents(ws, from, to) { return ok(await sb.rpc('shops_events', { ws, day_from: from, day_to: to })); },
       async shopsStock(ws) { return ok(await sb.rpc('shops_stock', { ws })); },
       async shopChanges(ws) { return ok(await sb.rpc('shop_changes_list', { ws, lim: 200 })); },
+      async tillStaff(ws) { return ok(await sb.rpc('shop_staff', { ws })); },
       async accessOverview(ws) { return ok(await sb.rpc('access_overview', { ws })); },
       // shop linking by code: the codes, the PCs asking to link and the rules (owners, admins, people who manage people)
       async linkOverview(ws) { return ok(await sb.rpc('link_overview', { ws })); },
@@ -439,6 +440,7 @@
         people: v.me.manage ? d.accessControl.people : d.accessControl.people.filter((p) => p.user_id === AS), history: v.me.manage ? d.accessControl.history : [] }; },
       async shopsAct(_w, name, a) { return window.RiyeserCC.demoShopsAct(demoShops(), name, a, { me: AS }); },
       async shopChanges() { return { can_change: AS === 'u-me', changes: demoShops().shops.changes || [] }; },
+      async tillStaff() { return { can_change: AS === 'u-me', staff: demoShops().shops.staff || [] }; },
       async linkOverview() { return AS === 'u-me' ? demoShops().link : null; },
       async invitePreview() { return { status: 'ok', company_name: 'Sample Plumbing', display_name: 'You', email: 'y•••@example.com' }; },
       async acceptInvite() { return { status: 'member', company_name: 'Sample Plumbing' }; },
@@ -2545,13 +2547,14 @@
       soft(has('shopsStock') ? api.shopsStock(ws) : Promise.resolve(null)), soft(has('accessOverview') ? api.accessOverview(ws) : Promise.resolve(null))]);
     const link = await soft(has('linkOverview') ? api.linkOverview(ws) : Promise.resolve(null));
     const changes = await soft(has('shopChanges') && shops ? api.shopChanges(ws) : Promise.resolve(null));   // stock and products from online: the record
+    const staff = await soft(has('tillStaff') && shops ? api.tillStaff(ws) : Promise.resolve(null));          // till staff online
     if (isOwner() && S.billing === undefined) await loadBilling().catch(() => {});
     // easier two-step: the log-in rules (Security → Log-in rules) and emailed-code sign-ins to check (Needs you)
     const [tsAlerts] = await Promise.all([soft(api.tsAlerts && isAdmin() ? api.tsAlerts(ws) : Promise.resolve(null)), tsPolicyLoad()]);
     if (S.team && S.team.id === ws) S.ccData = { ws, devs, lic, hist, tix, acc, inv, seats, at: Date.now(), tsAlerts: Array.isArray(tsAlerts) ? tsAlerts : [],
       shops: shops && Array.isArray(shops.sites) ? { ...shops, today: to, eventsFrom: from, events: Array.isArray(shopEvents) ? shopEvents : [], stock: Array.isArray(shopStock) ? shopStock : [] } : null,
       accessCtl: accessCtl && Array.isArray(accessCtl.people) ? accessCtl : null, link: link && Array.isArray(link.codes) ? link : null,
-      changes: changes && Array.isArray(changes.changes) ? changes : null };
+      changes: changes && Array.isArray(changes.changes) ? changes : null, staff: staff && Array.isArray(staff.staff) ? staff : null };
   }
   function ccCtx() {
     const d = S.ccData || {};
@@ -2580,7 +2583,7 @@
       invites: arr(d.inv) && d.inv.map((c) => { const open = !c.used_at && !c.cancelled_at && !!c.expires_at && new Date(c.expires_at).getTime() > Date.now();
         return { id: c.id, code: c.code || '', email: c.email || '', sent: c.sent_count || 0, name: c.display_name || '', job: c.job_role || 'staff', admin: !!c.make_admin, programs: arr(c.programs), at: c.created_at, expires: c.expires_at, usedAt: c.used_at || null, usedBy: c.used_by || null, cancelled: !!c.cancelled_at, open }; }),
       seats: d.seats && Array.isArray(d.seats.plans) ? d.seats : null,
-      shops: d.shops || null, shopsOff: !!S.ccData && !d.shops, accessControl: d.accessCtl || null, accessOff: !!S.ccData && !d.accessCtl, link: d.link || null, shopChanges: d.changes || null,
+      shops: d.shops || null, shopsOff: !!S.ccData && !d.shops, accessControl: d.accessCtl || null, accessOff: !!S.ccData && !d.accessCtl, link: d.link || null, shopChanges: d.changes || null, tillStaff: d.staff || null,
       twoStep: { policy: S.tsPolicy || null, alerts: d.tsAlerts || [], off: !!S.ccData && !S.tsPolicy },
     };
   }

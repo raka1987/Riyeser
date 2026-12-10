@@ -59,7 +59,7 @@
   PASSED`). Only the owner or an admin makes a change, always with a reason; the record is never edited or deleted;
   each shop's PC collects only its own shop's changes with its own key and answers once; a move "in" waits for its
   "out" and fails with it; product changes go to every PC joined when they were made; cancelling only before a PC
-  starts; another business sees nothing. The screens: `shops-stock-online-test.js` (plain Node).
+  starts; another business sees nothing. The screens: `shops-stock-online-test.js` (plain Node). Till staff (the till's list, never a PIN; staff changes): the same file; screens `shops-till-staff-test.js`.
 - `multishop-test.sql`: multi-shop steps 0 and A (same set-up; ends with `ALL MULTI-SHOP TESTS PASSED`). The group
   (one company or separate companies, the pricing placeholder: owners only, a reason every time), shops with their own
   day end and time zone, joining PCs to shops (the PC's sync token shown once, only its hash kept, unreadable), the five

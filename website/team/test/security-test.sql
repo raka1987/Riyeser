@@ -52,6 +52,9 @@ do $$ declare extra text; begin
       -- shop (and the business's product changes) and says how each went, only with its own 64-hex sync key; another
       -- shop's change or another business's is never given or taken (stock-online-test.sql)
       'sync_pull', 'sync_pull_ack',
+      -- till staff online (11 Dec 2026): the till sends its own shop's staff list (names, jobs, PIN set or not; never a PIN
+      -- or password) with its own 64-hex sync key; it replaces only that shop's list (stock-online-test.sql)
+      'sync_staff',
       -- shop linking by code (6 Dec 2026): the PC's own doors. link_request_poll / _cancel / _pickup only with the
       -- request's own secret (32-128 characters; only its SHA-256 is kept, made by the PC when a signed-in person asked):
       -- that request's answer, cancelling it, and its sync key once after an owner or admin accepted it. sync_ping and
