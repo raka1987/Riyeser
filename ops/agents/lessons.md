@@ -37,3 +37,9 @@ Every problem an agent fixed: what it was, why it happened, the fix, and what to
 - Cause: website/book/book.js `hoursFor()` only matched exact dates, but the server (`bk_public_page`) sends opening hours for the next 7 days only.
 - Fix: a day past that list uses its weekday's hours (the hours are weekly). Test: team/test/booking-page-test.js (day 8 fully booked: Full; day 13: Closed).
 - Next time: when the screen looks something up by date, check how many days the server actually sends and what happens past the end of that list.
+
+## 2026-12-10 Account portal: My Apps counted everyone as using every app
+- Problem: on riyeser.com/account → My Apps, "People using it" counted a person switched off for POS (Team chips) on the POS card too; right only after opening Team, wrong again after a refresh.
+- Cause: website/team/team.js `drawPortal` loaded who-may-use-which-app (`S.ptAccess`) only on the Team and Access codes tabs; `ptHas` treats "not loaded" as "every app".
+- Fix: owners and admins load it on My Apps too, and the page redraws on whichever of those tabs is open. Test: team/test/portal-test.js (demo `riyeser.demo.access`: Jordan on Invoices only).
+- Next time: when a screen reads shared state (S.something), grep for where it is loaded and check every tab that reads it, not only the one that loads it.

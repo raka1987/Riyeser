@@ -16,6 +16,14 @@ const BASE = process.env.LINK_BASE || 'http://127.0.0.1:8090';
   try {
     await check('My Apps is the home page, with Invoices and POS', async () => { const p = await open('/link/?demo'); assert.equal(await p.textContent('.pt-head h1'), 'My Apps');
       assert.deepEqual(await p.$$eval('.pt-app', (a) => a.map((x) => x.dataset.app)), ['invoices', 'pos']); assert.ok(await p.isVisible('.pt-need')); });
+    await check('My Apps counts only the people who can use each app, before Team is opened', async () => {
+      const p = await b.newPage({ viewport: { width: 1440, height: 900 } }); p.on('pageerror', (e) => errs.push(e.message));
+      await p.addInitScript(() => { globalThis.__RIYESER_TWO_STEP_OFF = true; sessionStorage.setItem('riyeser.demo.access', JSON.stringify({ 'u-jordan': { programs: ['invoices'] } })); });
+      await p.goto(BASE + '/link/?demo'); await p.waitForTimeout(2200);
+      const used = (app) => p.$eval(`.pt-app[data-app=${app}] .pt-stats div:nth-child(2) b`, (x) => Number(x.textContent));
+      const inv = await used('invoices'); const pos = await used('pos'); assert.equal(pos, inv - 1, `Invoices ${inv}, POS ${pos}`);
+      await p.evaluate(() => { location.hash = 'team'; }); await p.waitForTimeout(1000);
+      assert.equal(await p.$eval('[data-acc="u-jordan"][data-mod="pos"]', (x) => x.getAttribute('aria-pressed')), 'false'); });
     await check('Team: add a member by email, with the apps chosen', async () => { const p = await open('/link/?demo#team'); assert.ok(await p.$eval('#ptaddf', (f) => f.hidden));
       await p.click('#ptadd'); await p.fill('#ptaddf [name=name]', 'Tom Wright'); await p.fill('#ptaddf [name=email]', 'tom@sample.test'); await p.selectOption('#ptaddf [name=job]', 'bookkeeper');
       await p.click('#ptaddf label.pt-chip:has(input[value=pos])'); await p.click('#ptaddf .btn.p'); await p.waitForTimeout(1200);

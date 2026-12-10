@@ -363,7 +363,8 @@
     const demoStore = (() => { let k = ''; try { k = sessionStorage.getItem('riyeser.demo.storage') || ''; } catch { /* private window */ }
       return k === 'full' ? { used: 20 * GB - 1048576, limit: 20 * GB, plus: true } : k === 'nearly' ? { used: 17 * GB, limit: 20 * GB, plus: true }
         : k === 'off' ? { used: 1.2 * GB, limit: 20 * GB, plus: false } : { used: 1.2 * GB, limit: 20 * GB, plus: true }; })();
-    const demoAcc = {}; const demoInv = [{ id: 'i-1', code: 'JOIN-T8VA-2QHK', display_name: 'Ana Kioa', job_role: 'staff', make_admin: false, programs: ['pos'], created_at: ago(30), expires_at: new Date(Date.now() + 6.9 * 864e5).toISOString() }];
+    // sessionStorage 'riyeser.demo.access' (tests): who starts with fewer apps, e.g. {"u-jordan":{"programs":["invoices"]}}
+    const demoAcc = (() => { try { return JSON.parse(sessionStorage.getItem('riyeser.demo.access') || '{}') || {}; } catch { return {}; } })(); const demoInv = [{ id: 'i-1', code: 'JOIN-T8VA-2QHK', display_name: 'Ana Kioa', job_role: 'staff', make_admin: false, programs: ['pos'], created_at: ago(30), expires_at: new Date(Date.now() + 6.9 * 864e5).toISOString() }];
     // Users, counted the way Riyeser's server does (check_seats): Invoices 3, the old plans 5 each; POS cashiers are unlimited
     // (no user); the owner counts; one Bookkeeper free; waiting invitations held
     const planOfProg = (x) => (x === 'invoices' ? 'invoices' : ['accounting-basics', 'estimate', 'asbuilt'].includes(x) ? 'pro' : ['accounting', 'bookings', 'payroll', 'link'].includes(x) ? 'business' : '');
@@ -1476,8 +1477,10 @@
     const me = S.people.find((p) => p.user_id === S.user.id) || {}; const solo = t.kind === 'personal'; const team = !solo || S.people.length > 1 || S.requests.length > 0;
     const tabs = PT_TABS.filter((x) => ptCan(x[3])); const label = (tabs.find((x) => x[0] === tab) || tabs[0])[1];
     document.title = `${label} · Riyeser`;
-    if (tab === 'team' && S.ptAccess === undefined) { S.ptAccess = null; ptLoadTeam().then(() => { if (S.home && ptTab() === 'team') drawPortal(false); }); }
-    if (tab === 'codes' && S.ptInvites === undefined) { S.ptInvites = null; ptLoadTeam().then(() => { if (S.home && ptTab() === 'codes') drawPortal(false); }); }
+    // who may use each app: My Apps counts them too ("People using it"), so it loads there as well as on Team and Access codes
+    const ptUses = ['apps', 'team', 'codes'];
+    if (admin && ptUses.includes(tab) && (S.ptAccess === undefined || S.ptInvites === undefined)) { S.ptAccess = S.ptAccess || null; S.ptInvites = S.ptInvites || null;
+      ptLoadTeam().then(() => { if (S.home && ptUses.includes(ptTab())) drawPortal(false); }); }
     const badge = { team: admin ? S.requests.length : 0, support: (S.tickets || []).reduce((a, x) => a + Number(x.unread || 0), 0) };
     $app.className = 'acct home ptl'; if (top) window.scrollTo(0, 0);
     const body = { apps: () => ptAppsHtml(owner, admin), team: ptTeamHtml, billing: ptBillingHtml, refunds: ptRefundsHtml, codes: ptCodesHtml, support: ptSupportHtml, account: () => ptAccountHtml(me, admin, solo, team) }[tab]();
