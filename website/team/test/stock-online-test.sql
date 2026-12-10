@@ -208,5 +208,38 @@ do $$ begin
   assert jsonb_array_length(current_setting('t.staff')::jsonb -> 'changes') = 0, 'staff without reports see nothing';
 end $$;
 
+-- ===== till staff (11 Dec 2026): the till sends its list (never a PIN); the owner or an admin adds or changes a person
+reset role; set role anon; select pg_temp.signed_out();
+select pg_temp.refused('select public.sync_staff(''nope'', ''[]'')', 'no key', 'isn''t linked');
+select public.sync_staff(:'nadi_tok', '[{"key":"mele","name":"Mele Tupou","job":"cashier","active":true,"has_pin":true},{"key":"admin","name":"Sam","admin":true,"has_pin":false}]');
+select public.sync_staff(:'suva_tok', '[{"key":"ana","name":"Ana Kioa","job":"supervisor","has_pin":false}]');
+select public.sync_staff(:'nadi_tok', '[{"key":"mele","name":"Mele Tupou","job":"cashier","active":true,"has_pin":true},{"key":"admin","name":"Sam","admin":true}]');
+set role authenticated; select pg_temp.as_user('11111111-1111-1111-1111-111111111111');
+select public.shop_staff(:'ws') as st1 \gset
+select set_config('t.st1', :'st1', false) \g /dev/null
+do $$ declare l jsonb := current_setting('t.st1')::jsonb; begin
+  assert (l ->> 'can_change')::boolean and jsonb_array_length(l -> 'staff') = 3, 'each shop''s list, replaced not added to';
+  assert not (l::text ~ 'pin_hash|password'), 'no PIN or password anywhere';
+end $$;
+select pg_temp.refused(format('select public.shop_change_add(%L, %L, %L, %L, %L)', :'ws', :'nadi', 'staff', '{"new":true,"name":"Tevita","job":"cashier","pin":"1234"}', 'New starter'), 'a PIN online', 'set at the till');
+select pg_temp.refused(format('select public.shop_change_add(%L, %L, %L, %L, %L)', :'ws', :'nadi', 'staff', '{"new":true,"name":"Tevita","job":"boss"}', 'New starter'), 'an unknown job', 'Choose a job');
+select pg_temp.refused(format('select public.shop_change_add(%L, %L, %L, %L, %L)', :'ws', :'nadi', 'staff', '{"new":true,"name":"Tevita"}', 'New starter'), 'no job', 'job');
+select (public.shop_change_add(:'ws', :'nadi', 'staff', '{"new":true,"name":"Tevita Fifita","job":"cashier"}', 'New starter Monday') -> 'ids' ->> 0)::bigint as stf \gset
+select (public.shop_change_add(:'ws', :'nadi', 'staff', '{"key":"mele","active":false}', 'Left the business') -> 'ids' ->> 0)::bigint as stf2 \gset
+select pg_temp.as_user('44444444-4444-4444-4444-444444444444');
+select pg_temp.refused(format('select public.shop_change_add(%L, %L, %L, %L, %L)', :'ws', :'nadi', 'staff', '{"key":"mele","job":"manager"}', 'Promote'), 'staff promoting staff', 'Only the owner or an admin');
+select (public.shop_staff(:'ws') is null)::text as staff_sees \gset
+select set_config('t.staff_sees', :'staff_sees', false) \g /dev/null
+select pg_temp.as_user('33333333-3333-3333-3333-333333333333');
+select (public.shop_staff(:'ws') is null)::text as other_sees \gset
+select set_config('t.other_sees', :'other_sees', false) \g /dev/null
+select pg_temp.signed_out(); reset role; set role anon;
+select (public.sync_pull(:'nadi_tok') -> 'changes') as nst \gset
+select set_config('t.nst', :'nst', false) \g /dev/null
+do $$ declare c jsonb := current_setting('t.nst')::jsonb; begin
+  assert current_setting('t.staff_sees') = 'true' and current_setting('t.other_sees') = 'true', 'staff and other businesses don''t see the list';
+  assert (select count(*) from jsonb_array_elements(c) x where x ->> 'kind' = 'staff') = 2, 'Nadi''s till gets both staff changes';
+end $$;
+
 reset role;
 select 'ALL STOCK ONLINE TESTS PASSED';

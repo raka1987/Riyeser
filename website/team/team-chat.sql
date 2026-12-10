@@ -17275,7 +17275,7 @@ create table if not exists public.shop_changes (
   id bigint generated always as identity primary key,
   workspace_id uuid not null references public.workspaces(id) on delete cascade,
   site_id uuid references public.sites(id) on delete cascade,             -- null: every shop (product changes)
-  kind text not null check (kind in ('stock_adjust', 'stock_receive', 'transfer_out', 'transfer_in', 'product')),
+  kind text not null check (kind in ('stock_adjust', 'stock_receive', 'transfer_out', 'transfer_in', 'product', 'staff')),
   payload jsonb not null check (jsonb_typeof(payload) = 'object' and length(payload::text) <= 65536),
   why text not null check (length(why) between 3 and 300),
   made_by uuid references auth.users(id) on delete set null,
@@ -17287,6 +17287,9 @@ create table if not exists public.shop_changes (
   cancelled_at timestamptz, cancelled_by uuid, cancel_why text check (length(cancel_why) <= 300)
 );
 create index if not exists shop_changes_ws on public.shop_changes (workspace_id, made_at desc);
+-- till staff from online (11 Dec 2026): a 'staff' change too (for a database that already had the table)
+alter table public.shop_changes drop constraint if exists shop_changes_kind_check;
+alter table public.shop_changes add constraint shop_changes_kind_check check (kind in ('stock_adjust', 'stock_receive', 'transfer_out', 'transfer_in', 'product', 'staff'));
 create index if not exists shop_changes_site_open on public.shop_changes (site_id, id) where done_at is null and cancelled_at is null;
 create table if not exists public.shop_change_done (                     -- product changes: each PC's answer
   change_id bigint not null references public.shop_changes(id) on delete cascade,
@@ -17357,7 +17360,7 @@ begin
   if length(why) < 3 then raise exception 'Say why, in a few words. It goes in the record.'; end if;
   if jsonb_typeof(p) <> 'object' or length(p::text) > 65536 then raise exception 'Too big (64 KB at most).'; end if;
   nm := (select display_name from members m where m.workspace_id = ws and m.user_id = auth.uid());
-  if kind in ('stock_adjust', 'stock_receive', 'transfer') then
+  if kind in ('stock_adjust', 'stock_receive', 'transfer', 'staff') then
     select * into st from sites s where s.id = site and s.workspace_id = ws and s.active and s.kind in ('shop', 'warehouse');
     if st.id is null then raise exception 'Choose one of the business''s shops.'; end if;
   end if;
@@ -17372,6 +17375,20 @@ begin
     if st2.id is null then raise exception 'Choose the shop it goes to.'; end if;
     if st2.id = st.id then raise exception 'Choose a different shop to move it to.'; end if;
     clean := jsonb_build_object('lines', sc_lines(p, false, true));
+  elsif kind = 'staff' then
+    -- till staff (11 Dec 2026): add a person to a shop's till, or change one's job or switch them off. Never an
+    -- administrator (they are managed at the shop's PC), and never a PIN: PINs are set at the till (owner).
+    if coalesce((p ->> 'new')::boolean, false) then
+      if length(trim(coalesce(p ->> 'name', ''))) not between 1 and 80 then raise exception 'Type the person''s name.'; end if;
+    elsif length(trim(coalesce(p ->> 'key', ''))) not between 1 and 80 then raise exception 'Which person?';
+    end if;
+    if p ? 'job' and coalesce(p ->> 'job', '') not in ('cashier', 'supervisor', 'stock_staff', 'kitchen', 'manager', 'readonly') then
+      raise exception 'Choose a job: cashier, supervisor, stock, kitchen, manager or read-only.'; end if;
+    if coalesce((p ->> 'new')::boolean, false) and not (p ? 'job') then raise exception 'Choose the person''s job.'; end if;
+    if p ? 'pin' or p ? 'password' then raise exception 'PINs and passwords are set at the till, never online.'; end if;
+    clean := jsonb_strip_nulls(jsonb_build_object('key', nullif(left(trim(coalesce(p ->> 'key', '')), 80), ''), 'name', nullif(left(trim(coalesce(p ->> 'name', '')), 80), ''),
+      'job', p ->> 'job', 'active', case when p ? 'active' then (p ->> 'active')::boolean end, 'new', case when coalesce((p ->> 'new')::boolean, false) then true end));
+    if (select count(*) from jsonb_object_keys(clean)) < 2 then raise exception 'Change at least one thing.'; end if;
   elsif kind = 'product' then
     if length(trim(coalesce(p ->> 'sku', ''))) not between 1 and 64 then raise exception 'Which product? (its SKU)'; end if;
     begin pr := (p ->> 'price')::bigint; ro := (p ->> 'reorder')::numeric;
@@ -17512,3 +17529,49 @@ revoke all on function public.shop_change_add(uuid, uuid, text, jsonb, text), pu
   public.sync_pull(text), public.sync_pull_ack(text, jsonb) from public, anon;
 grant execute on function public.shop_change_add(uuid, uuid, text, jsonb, text), public.shop_change_cancel(uuid, bigint, text), public.shop_changes_list(uuid, int) to authenticated;
 grant execute on function public.sync_pull(text), public.sync_pull_ack(text, jsonb) to anon, authenticated;
+
+-- ================================================================ Till staff online (owner, 11 Dec 2026)
+-- "Manage staff" online: each shop's PC sends the list of its till staff (name, job, whether they have a till PIN, on
+-- or off; never a PIN or a password) with its own key (sync_staff); the Control centre shows it (Shops → Till staff);
+-- the owner or an admin adds a person or changes one's job or on/off with a 'staff' change (shop_change_add, the same
+-- record as stock). PINs are set at the till by a manager, never online (owner). Administrators are managed at the PC.
+create table if not exists public.till_staff (
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  site_id uuid not null references public.sites(id) on delete cascade,
+  key text not null check (length(key) between 1 and 80),
+  name text check (length(name) <= 120),
+  job text check (length(job) <= 40),
+  is_admin boolean not null default false,
+  active boolean not null default true,
+  has_pin boolean not null default false,
+  as_of timestamptz not null default now(),
+  primary key (site_id, key)
+);
+alter table public.till_staff enable row level security;
+revoke all on public.till_staff from public, anon, authenticated;
+create or replace function public.sync_staff(token text, staff jsonb) returns jsonb
+  language plpgsql security definer set search_path = public, extensions as $$
+declare d site_devices := sc_device(token); n int;
+begin
+  if jsonb_typeof(staff) <> 'array' or jsonb_array_length(staff) > 500 then raise exception 'Send at most 500 people.'; end if;
+  delete from till_staff where site_id = d.site_id;
+  insert into till_staff (workspace_id, site_id, key, name, job, is_admin, active, has_pin)
+    select d.workspace_id, d.site_id, left(x ->> 'key', 80), left(x ->> 'name', 120), left(x ->> 'job', 40), coalesce((x ->> 'admin')::boolean, false),
+      coalesce((x ->> 'active')::boolean, true), coalesce((x ->> 'has_pin')::boolean, false)
+    from jsonb_array_elements(staff) x where length(coalesce(x ->> 'key', '')) between 1 and 80
+    on conflict do nothing;
+  get diagnostics n = row_count;
+  return jsonb_build_object('taken', n);
+end $$;
+-- the owner, admins and people who manage people see every shop's till staff they may see
+create or replace function public.shop_staff(ws uuid) returns jsonb
+  language plpgsql stable security definer set search_path = public as $$
+begin
+  if not (is_admin(ws) or ms_can_manage(ws)) then return null; end if;
+  return jsonb_build_object('can_change', is_admin(ws), 'staff', (select coalesce(jsonb_agg(jsonb_build_object('site_id', t.site_id, 'key', t.key, 'name', t.name, 'job', t.job,
+      'admin', t.is_admin, 'active', t.active, 'has_pin', t.has_pin, 'as_of', t.as_of) order by t.site_id, t.active desc, t.name), '[]')
+    from till_staff t where t.workspace_id = ws and (is_admin(ws) or ms_can_see_site(ws, t.site_id))));
+end $$;
+revoke all on function public.sync_staff(text, jsonb), public.shop_staff(uuid) from public, anon;
+grant execute on function public.shop_staff(uuid) to authenticated;
+grant execute on function public.sync_staff(text, jsonb) to anon, authenticated;

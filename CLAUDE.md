@@ -245,6 +245,11 @@ If a decision here changes, update this file **in the same pull request**.
   joined when they were made. **The online change wins** (owner). On `main`: `riyeser/shop_changes.py` (done whole or not
   at all, once per company file), `shop_sync.Agent._pull`; the PC's Multi-shop page lists them.
 - Tests: `website/team/test/stock-online-test.sql`, `shops-stock-online-test.js`; on `main` `tests/test_shop_changes.py`.
+- **Till staff online** (owner, 11 Dec 2026, "manage staff"): Shops → **Till staff** lists each shop's till staff as its PC
+  sends them (`sync_staff`: name, job, PIN set or not, on or off; never a PIN or password) into `till_staff`, read with
+  `shop_staff`. The owner or an admin adds a person or changes a job or switches someone off: a `'staff'` change in the
+  same record. **PINs are set at the till by a manager, never online** (owner); administrators are managed at the PC.
+  Tests: the staff part of `stock-online-test.sql`, `shops-till-staff-test.js`; on `main` `tests/test_shop_changes.py`.
 
 ## Countries: Australia first, not Fiji-first (owner, 3 Dec 2026)
 - Riyeser is for **Australia, New Zealand, Fiji and other countries**. **Australia is the main country.** Don't write

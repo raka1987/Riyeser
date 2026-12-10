@@ -29,7 +29,7 @@
   const SECTIONS = [
     { id: 'overview', label: 'Overview', icon: 'home', tabs: [] },
     // multi-shop step A (owner, 4 Dec 2026): every shop's takings, reports, stock and PCs, view only
-    { id: 'shops', label: 'Shops', icon: 'store', need: 'online', biz: true, tabs: [['today', 'Today'], ['reports', 'Reports'], ['stock', 'Stock'], ['changes', 'Changes'], ['pcs', 'Shops & PCs'], ['sync', 'Sync'], ['requests', 'Requests']] },
+    { id: 'shops', label: 'Shops', icon: 'store', need: 'online', biz: true, tabs: [['today', 'Today'], ['reports', 'Reports'], ['stock', 'Stock'], ['staff', 'Till staff'], ['changes', 'Changes'], ['pcs', 'Shops & PCs'], ['sync', 'Sync'], ['requests', 'Requests']] },
     { id: 'people', label: 'People', icon: 'users', need: 'online', biz: true,
       tabs: [['everyone', 'Everyone'], ['licences', 'Users & licences'], ['codes', 'Invitations & codes'], ['requests', 'Join requests'], ['access', 'Access'], ['groups', 'Groups', true, true]] },
     { id: 'applications', label: 'Applications', icon: 'grid', tabs: [['plan', 'Your plan'], ['thispc', 'On this PC', false, false, 'pc']] },
@@ -827,7 +827,7 @@
   // shop and whether it is sending. All of it read from Riyeser online (shops_overview, shops_events, shops_stock),
   // which only gives each person the shops they may see, and costs only to people allowed to see them: the server
   // decides, these pages just show what came back. Nothing here changes sales or stock (approvals come later).
-  const SHOP_TABS = [['today', 'Today'], ['reports', 'Reports'], ['stock', 'Stock'], ['changes', 'Changes'], ['pcs', 'Shops & PCs'], ['sync', 'Sync'], ['requests', 'Requests']];
+  const SHOP_TABS = [['today', 'Today'], ['reports', 'Reports'], ['stock', 'Stock'], ['staff', 'Till staff'], ['changes', 'Changes'], ['pcs', 'Shops & PCs'], ['sync', 'Sync'], ['requests', 'Requests']];
   // the switches on People → Access, in plain words: [key, label, what it means]
   const PERMS = [['reports', 'See takings and reports', 'Today, one shop and the reports, for their shops'],
     ['costs', 'See costs and margins', 'Cost of goods, gross profit and stock value'],
@@ -1014,7 +1014,7 @@
     const counts = { stock: (sh.stock || []).filter((x) => x.reorder > 0 && x.qty <= x.reorder).length || null, 'stock:warn': true, requests: ((model.link || {}).requests || []).length || null };
     const tabs = tabsHtml('shops', tab, ctx, mode, counts);
     const viewing = sh.viewing ? note(`You’re seeing what <b>${esc(sh.viewing)}</b> sees: ${sh.me.all_shops ? 'every shop' : plural((sh.sites || []).length, 'shop')}, ${sh.costs ? 'with' : 'without'} costs and margins. Riyeser online gives each person only this, whatever the screen.`, 'shield') : '';
-    if (!(sh.sites || []).length && tab !== 'pcs' && tab !== 'requests' && tab !== 'changes') {
+    if (!(sh.sites || []).length && tab !== 'pcs' && tab !== 'requests' && tab !== 'changes' && tab !== 'staff') {
       return `${shopsHead(sh, ctx, state, 'Every shop’s takings, reports, stock and PCs, side by side')}${tabs}${viewing}
         <div class="cc-panel">${empty(sh.viewing ? `${sh.viewing} can’t see any shop yet` : 'No shops yet', sh.viewing ? 'Tick shops for them in People → Access.' : 'Add your shops, the warehouse and head office under Shops & PCs, then join each PC to its shop. Sales start arriving as soon as a till sells.')}
         ${sh.viewing ? '' : `<div class="cc-frow">${btn(`${ic('plus')} Set up shops`, 'data-cc-tab="pcs"')}</div>`}</div>`;
@@ -1022,7 +1022,7 @@
     if (tab === 'today' && state.shop && (sh.sites || []).some((s) => s.id === state.shop)) return shopDrill(sh, model, ctx, state, tw, tabs, viewing);
     // one shop (a café or shop with no head office, owner 11 Dec 2026): Today is that shop's own page, no "All shops"
     if (tab === 'today' && onlyShop(sh)) return shopDrill(sh, model, ctx, { ...state, shop: onlyShop(sh).id }, tw, tabs, viewing);
-    const body = { today: shopsToday, reports: shopsReports, stock: shopsStock, changes: shopsChanges, pcs: shopsPcs, sync: shopsSync, requests: shopsRequests }[tab](sh, model, ctx, state, tw);
+    const body = { today: shopsToday, reports: shopsReports, stock: shopsStock, staff: shopsStaff, changes: shopsChanges, pcs: shopsPcs, sync: shopsSync, requests: shopsRequests }[tab](sh, model, ctx, state, tw);
     return `${body.head}${tabs}${viewing}${body.html}${linkDialog(sh, model, ctx, state)}`;
   }
   /** The day the Today page opens on: today once a shop has sold something, else yesterday (the morning look). */
@@ -1145,7 +1145,49 @@
     return { head, html };
   }
   // ---- Stock and products from online (owner, 11 Dec 2026): the owner or an admin only; every change is kept (Changes)
-  const CHANGE_WORDS = { stock_adjust: 'Stock count or adjustment', stock_receive: 'Delivery', transfer_out: 'Stock moved out', transfer_in: 'Stock moved in', product: 'Product or price' };
+  const CHANGE_WORDS = { stock_adjust: 'Stock count or adjustment', stock_receive: 'Delivery', transfer_out: 'Stock moved out', transfer_in: 'Stock moved in', product: 'Product or price', staff: 'Till staff' };
+  // till staff online (11 Dec 2026): the till's own jobs (riyeser/perms.py on main); PINs are set at the till, never here
+  const TILL_JOBS = [['cashier', 'Cashier'], ['supervisor', 'Supervisor / shift manager'], ['stock_staff', 'Stock & products'], ['kitchen', 'Kitchen staff'], ['manager', 'Manager'], ['readonly', 'Read-only']];
+  const jobWord = (j) => ((TILL_JOBS.find((x) => x[0] === j) || [])[1]) || (j ? 'Custom' : '—');
+  function shopsStaff(sh, model, ctx, state) {
+    const ts = model.tillStaff; const can = canChangeStock(sh, model, ctx) && !!ts && ts.can_change === true;
+    const shops = (sh.sites || []).filter((x) => x.kind !== 'head_office' && x.active !== false);
+    const head = shopsHead(sh, ctx, state, 'Who works the tills at each shop, from each shop’s PC. Till PINs are set at the till by a manager, never online.', can ? btn(`${ic('plus')} Add a person`, 'data-cc-act="staff-edit" data-key=""', 's') : '');
+    if (!ts) return { head, html: `<div class="cc-panel">${empty('Till staff isn’t ready yet', 'Riyeser’s server needs its next update, and each shop’s PC sends its list the next time it’s online.')}</div>` };
+    if (can && state.staffForm) return { head, html: staffForm(sh, ts, state) };
+    const list = ts.staff || [];
+    const html = shops.map((s) => { const ppl = list.filter((p) => p.site_id === s.id);
+      return panel(s.name, ppl.length ? `<div class="cc-tblwrap"><table class="cc-tbl"><thead><tr><th>Name</th><th>Job</th><th>Till PIN</th><th>On</th><th></th></tr></thead><tbody>${ppl.map((p) => `<tr${p.active ? '' : ' class="cc-meta"'}><td><b>${esc(p.name || p.key)}</b></td>
+          <td>${p.admin ? 'Administrator' : esc(jobWord(p.job))}</td><td>${p.has_pin ? pill('Set', 'ok') : pill('Not set yet', 'warn')}</td><td>${p.active ? pill('On', 'ok') : pill('Off')}</td>
+          <td class="cc-r">${p.admin ? '<small class="cc-meta">Managed at the shop’s PC</small>' : can ? btn('Change', `data-cc-act="staff-edit" data-site="${esc(s.id)}" data-key="${esc(p.key)}"`, 's sm') : ''}</td></tr>`).join('')}</tbody></table></div>`
+        : empty('No list from this shop yet', 'Its PC sends it the next time it’s online.'), { sub: ppl.length ? `${plural(ppl.filter((p) => p.active).length, 'person', 'people')} on` : '' }); }).join('') || `<div class="cc-panel">${empty('No shops yet')}</div>`;
+    return { head, html: `${html}${note('Someone added here appears at the shop’s till; a manager then sets their PIN at the till (Settings → Users). Switching a person off stops them using the till. Every change is kept under Changes.')}` };
+  }
+  function staffForm(sh, ts, state) {
+    const f = state.staffForm; const shops = (sh.sites || []).filter((x) => x.kind !== 'head_office' && x.active !== false);
+    const p = f.key ? (ts.staff || []).find((x) => x.site_id === f.site && x.key === f.key) || {} : null; const v = { name: p ? p.name : '', job: p ? p.job : 'cashier', active: p ? p.active !== false : true, ...(f.values || {}) };
+    const opt = (val, l, on) => `<option value="${esc(val)}"${on ? ' selected' : ''}>${esc(l)}</option>`;
+    return `<button type="button" class="cc-crumb" data-cc-act="staff-close">${ic('back')} Till staff</button>
+      <form class="cc-panel cc-form cc-sh-form cc-sh-edit" data-cc-form="staff" data-key="${esc(f.key || '')}" novalidate><h2 class="cc-pt"><span>${p ? `Change ${esc(p.name || p.key)}` : 'Add a person to a till'}</span><small>Their till PIN is set at the till by a manager.</small></h2>
+        <div class="cc-g2 tight"><label class="cc-f"><span>Shop</span><select name="site"${p ? ' disabled' : ''}>${shops.map((x) => opt(x.id, x.name, x.id === (f.site || (shops[0] || {}).id))).join('')}</select></label>
+          <label class="cc-f"><span>Name</span><input name="name" maxlength="80" value="${esc(v.name || '')}" autocomplete="off"${p ? ' readonly' : ''}></label></div>
+        <div class="cc-g2 tight"><label class="cc-f"><span>Job</span><select name="job">${TILL_JOBS.map(([k, l]) => opt(k, l, k === v.job)).join('')}${v.job && !TILL_JOBS.some((x) => x[0] === v.job) ? opt('', 'Custom (keep as it is)', true) : ''}</select></label>
+          ${p ? `<label class="cc-check"><input type="checkbox" name="off"${v.active ? '' : ' checked'}><span>Switch off (can’t use the till)</span></label>` : '<span></span>'}</div>
+        <label class="cc-f"><span>Why <small>(kept with the change: who, when and why)</small></span><input name="why" maxlength="300" value="${esc(v.why || '')}" autocomplete="off" placeholder="For example: New starter on Monday"></label>
+        ${f.error ? `<p class="cc-err" role="alert">${esc(f.error)}</p>` : ''}
+        <div class="cc-frow">${btn('Cancel', 'data-cc-act="staff-close"', 's')}<span class="cc-grow"></span><button class="cc-btn">Send to the shop</button></div></form>`;
+  }
+  /** The staff form as a 'staff' change for shop_change_add (only what changed), or { error }. */
+  function staffChangeOf(get, f, ts) {
+    const why = String(get('why') || '').trim(); const p = f.key ? (ts.staff || []).find((x) => x.site_id === f.site && x.key === f.key) : null;
+    const job = String(get('job') || ''); const name = String(get('name') || '').trim(); const site = f.key ? f.site : String(get('site') || f.site || '');
+    let payload;
+    if (!p) { if (!name) return { error: 'Type the person’s name.' }; if (!job) return { error: 'Choose the person’s job.' }; payload = { new: true, name, job }; }
+    else { payload = { key: p.key }; if (job && job !== p.job) payload.job = job; const on = !get('off'); if (on !== (p.active !== false)) payload.active = on; if (Object.keys(payload).length < 2) return { error: 'Nothing has changed.' }; if (p.name) payload.name = p.name; }
+    if (!site) return { error: 'Choose the shop.' };
+    if (why.length < 3) return { error: 'Say why, in a few words. It goes in the record.' };
+    return { kind: 'staff', site, payload, why };
+  }
   const FORM_WORDS = { stock_adjust: ['Adjust stock', 'Set a product to what you counted, or add or take some away.'], stock_receive: ['Record a delivery', 'What arrived from a supplier. The shop’s PC makes the supplier bill.'],
     transfer: ['Move stock', 'Stock leaves one shop and arrives at the other once it has left.'] };
   // the buttons need the record: no answer from Riyeser online (its next update not applied yet) = read only
@@ -1228,6 +1270,7 @@
   }
   function changeLine(c, names) {
     const p = c.payload || {}; const shop = names[c.site_id] || '';
+    if (c.kind === 'staff') return `${shop ? `${shop}: ` : ''}${p.new ? `New: ${p.name} (${jobWord(p.job)})` : [p.name || p.key, p.job ? `job ${jobWord(p.job)}` : '', p.active === false ? 'switched off' : p.active === true ? 'switched on' : ''].filter(Boolean).join(' · ')}`;
     if (c.kind === 'product') return [p.new ? `New: ${p.name} (${p.sku})` : p.sku, p.price != null ? `price ${dollars(p.price)}` : '', p.name && !p.new ? `name ${p.name}` : '', p.category != null && !p.new ? `category ${p.category || 'none'}` : '',
       p.reorder != null ? `reorder at ${qtyTxt(p.reorder)}` : '', p.active === false ? 'taken off sale' : ''].filter(Boolean).join(' · ');
     const ls = (p.lines || []).map((l) => `${c.kind === 'stock_adjust' ? (l.mode === 'add' ? `${l.qty > 0 ? '+' : ''}${qtyTxt(l.qty)}` : `= ${qtyTxt(l.qty)}`) : qtyTxt(l.qty)} ${l.name || l.sku}`).join(', ');
@@ -1733,7 +1776,10 @@
           created_at: t(70), expires_at: new Date(now + 864e5 - 70 * 6e4).toISOString(), status: 'used' },
         { id: 'inv-2', site_id: 's-suva', site_name: (sites.find((s) => s.id === 's-suva') || {}).name, hint: 'K8RW', made_name: 'Sam Carter', by_hq: false, emailed_to: null,
           created_at: t(20), expires_at: new Date(now + 864e5 - 20 * 6e4).toISOString(), status: 'waiting' }] };
-    return { shops: { today, sites, devices, days, events, eventsFrom: addDays(today, -34), stock: stockRows, acks: [], changes: [], costs: true, group: { structure: 'one_company', pricing: 'undecided' },
+    return { shops: { today, sites, devices, days, events, eventsFrom: addDays(today, -34), stock: stockRows, acks: [], changes: [], costs: true,
+      staff: [['s-suva', 'mere', 'Mere Rokotuiveikau', 'supervisor', true, true], ['s-suva', 'jone', 'Jone Tora', 'cashier', true, true], ['s-suva', 'admin', 'Sam Carter', null, true, true, true],
+        ['s-nadi', 'ana', 'Ana Kioa', 'cashier', true, false], ['s-nadi', 'tevita', 'Tevita Fifita', 'cashier', false, true], ['s-kiosk', 'sera', 'Sera Vula', 'cashier', true, true]]
+        .map(([site_id, key, name, job, active, has_pin, admin]) => ({ site_id, key, name, job, active, has_pin, admin: !!admin })), group: { structure: 'one_company', pricing: 'undecided' },
       me: { role: 'owner', perms: ROLE_DEFAULTS.owner, all_shops: true, manage: true } }, accessControl, link };
   }
   // ---------------------------------------------------------------- one page
@@ -1755,7 +1801,7 @@
    */
   function create(root, host) {
     const state = { sec: 'overview', tab: '', q: '', branch: '', role: '', person: '', pc: '', billForm: null, billWait: null, more: false, adding: null,
-      shop: '', day: '', viewAs: '', rfrom: '', rto: '', rsite: '', rby: '', siteEdit: '', siteForm: null, accessPerson: '', accessForm: null, invEdit: '', invForm: null, tsForm: null, linkDlg: null, linkRules: null, stockForm: null, productEdit: null, cancelChange: '', changeSaid: '' };
+      shop: '', day: '', viewAs: '', rfrom: '', rto: '', rsite: '', rby: '', siteEdit: '', siteForm: null, accessPerson: '', accessForm: null, invEdit: '', invForm: null, tsForm: null, linkDlg: null, linkRules: null, stockForm: null, productEdit: null, cancelChange: '', changeSaid: '', staffForm: null };
     const $ = (s) => root.querySelector(s);
     function draw({ focus = false, keep = false } = {}) {
       if (host.beforeRender) host.beforeRender(state);
@@ -1777,7 +1823,7 @@
     }
     function open(target, tab) {
       const [sec, t] = resolve(tab ? `${target}:${tab}` : target);
-      Object.assign(state, { sec, tab: t, q: '', branch: '', role: '', person: '', pc: '', more: false, adding: null, shop: '', siteEdit: '', siteForm: null, accessPerson: '', accessForm: null, invEdit: '', invForm: null, tsForm: null, linkDlg: null, linkRules: null, stockForm: null, productEdit: null, cancelChange: '', changeSaid: '' }); if (sec !== 'billing') state.billForm = null;
+      Object.assign(state, { sec, tab: t, q: '', branch: '', role: '', person: '', pc: '', more: false, adding: null, shop: '', siteEdit: '', siteForm: null, accessPerson: '', accessForm: null, invEdit: '', invForm: null, tsForm: null, linkDlg: null, linkRules: null, stockForm: null, productEdit: null, cancelChange: '', changeSaid: '', staffForm: null }); if (sec !== 'billing') state.billForm = null;
       draw({ focus: true });
     }
     root.addEventListener('click', (e) => {
@@ -1787,7 +1833,7 @@
       if ((x = el('[data-cc-more]'))) { state.more = !state.more; draw({ focus: true }); return; }
       if ((x = el('[data-cc-go]'))) { open(x.dataset.ccGo); return; }
       if ((x = el('[data-cc-shop]'))) { state.shop = x.dataset.ccShop; draw({ focus: true }); return; }
-      if ((x = el('[data-cc-tab]'))) { Object.assign(state, { tab: x.dataset.ccTab, q: '', person: '', pc: '', adding: null, shop: '', siteEdit: '', siteForm: null, accessPerson: '', accessForm: null, invEdit: '', invForm: null, tsForm: null, linkDlg: null, linkRules: null, stockForm: null, productEdit: null, cancelChange: '', changeSaid: '' }); draw(); const again = root.querySelector(`[data-cc-tab="${state.tab}"]`); if (again) again.focus(); return; }
+      if ((x = el('[data-cc-tab]'))) { Object.assign(state, { tab: x.dataset.ccTab, q: '', person: '', pc: '', adding: null, shop: '', siteEdit: '', siteForm: null, accessPerson: '', accessForm: null, invEdit: '', invForm: null, tsForm: null, linkDlg: null, linkRules: null, stockForm: null, productEdit: null, cancelChange: '', changeSaid: '', staffForm: null }); draw(); const again = root.querySelector(`[data-cc-tab="${state.tab}"]`); if (again) again.focus(); return; }
       if ((x = el('[data-cc-person]'))) { state.person = x.dataset.ccPerson; draw({ focus: true }); return; }
       if ((x = el('[data-cc-pc]'))) { state.pc = x.dataset.ccPc; draw({ keep: true }); const again = root.querySelector('[data-cc-pc][aria-expanded="true"]'); if (again) again.focus(); return; }
       if ((x = el('[data-cc-act]'))) { host.act(x.dataset.ccAct, { ...x.dataset }, x, null); }
@@ -2080,6 +2126,16 @@
           const shop = ((sh.sites || []).find((x) => x.id === c.site) || {}).name;
           Object.assign(st, { stockForm: null, productEdit: null, tab: 'changes', changeSaid: isP ? 'Sent to every shop. Each PC takes it the next time it’s online.' : `Sent to ${shop || 'the shop'}. Its PC does it the next time it’s online.` });
           await done(); return; }
+        if (name === 'staff-edit') { Object.assign(st, { staffForm: { site: data.site || '', key: data.key || '' }, changeSaid: '' }); cc.draw({ focus: true }); return; }
+        if (name === 'staff-close') { st.staffForm = null; cc.draw({ focus: true }); return; }
+        if (name === 'staff-save') { const fd = new FormData(form); const ts = (h.model() || {}).tillStaff || {}; const box = st.staffForm;
+          box.values = { name: fd.get('name'), job: fd.get('job'), active: !fd.get('off'), why: fd.get('why') }; if (!box.key) box.site = String(fd.get('site') || box.site || '');
+          const c = staffChangeOf((k) => fd.get(k), box, ts);
+          if (c.error) { box.error = c.error; cc.draw({ keep: true }); return; }
+          try { await h.api.shopChange(c); } catch (e) { box.error = (e && e.message) || 'Couldn’t send it. Try again.'; cc.draw({ keep: true }); return; }
+          const shop = ((((h.model() || {}).shops || {}).sites || []).find((x) => x.id === c.site) || {}).name;
+          Object.assign(st, { staffForm: null, tab: 'changes', changeSaid: `Sent to ${shop || 'the shop'}. Its PC does it the next time it’s online${c.payload.new ? '; then a manager sets their till PIN there' : ''}.` });
+          await done(); return; }
         if (name === 'change-cancel') { st.cancelChange = data.id || ''; cc.draw({ keep: true }); return; }
         if (name === 'cancelchange-save') { const why = String(new FormData(form).get('why') || '').trim(); if (why.length < 3) { h.toast('Say why, in a few words. It goes in the record.'); return; }
           try { await h.api.shopChangeCancel({ id: Number(form.dataset.id), why }); } catch (e) { say(e); return; }
@@ -2250,6 +2306,6 @@
 
   return { SECTIONS, OLD_ADMIN_MAP, PLANNED, JOBS, MODS, FREE, PERSON_PROGS, AREAS, PRESETS, JOB_PRESET, presetOf, AUDIT, esc, resolve, viewMode, sections, tabsOf, needConnection, needsYou, badges, perProgram, auditLine,
     navHtml, barHtml, render, create, actions, readForm, planFrom, sample, sampleSeats, progName, jobName, firstTab, ago, day, money,
-    PERMS, ROLES, ROLE_DEFAULTS, REPORT_BY, DEMO_SHOP_ACTS, stockChangeOf, changeLine, CHANGE_WORDS, demoShopsAct, LINK_DECLINE, linkKind, qrSvg, whenLine, suggestCode, siteErrors, taxWord, shopReport, reportCsv, shopNeeds, shopsAs, dayFigures, stockMatrix, moveIdeas, sampleShops,
+    PERMS, ROLES, ROLE_DEFAULTS, REPORT_BY, DEMO_SHOP_ACTS, stockChangeOf, changeLine, CHANGE_WORDS, staffChangeOf, TILL_JOBS, demoShopsAct, LINK_DECLINE, linkKind, qrSvg, whenLine, suggestCode, siteErrors, taxWord, shopReport, reportCsv, shopNeeds, shopsAs, dayFigures, stockMatrix, moveIdeas, sampleShops,
   };
 });
