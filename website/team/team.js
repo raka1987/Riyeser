@@ -1403,7 +1403,7 @@
     const sw = $('#hsw'); if (sw) sw.onchange = () => { S.ptAccess = undefined; S.ptInvites = undefined; loadTeam(sw.value); };
     $$('[data-go]').forEach((b) => b.onclick = () => { location.hash = b.dataset.go; });
     // POS online: its back office is the Control centre's Shops (takings, reports, stock, till staff, changes)
-    $$('[data-pt-cc]').forEach((b) => b.onclick = () => { S.ccWant = b.dataset.ptCc; S.ccState = { ...(S.ccState || {}), sec: b.dataset.ptCc, tab: 'today', more: false }; setNav('manage'); });
+    $$('[data-pt-cc]').forEach((b) => b.onclick = () => { S.ccWant = b.dataset.ptCc; S.ccState = { ...(S.ccState || {}), sec: b.dataset.ptCc, tab: 'today', more: false }; setNav('manage', { pos: b.dataset.ptCc === 'shops' }); });
     $$('[data-copy]').forEach((b) => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copy); phMsg(`${esc(b.dataset.copy)} copied.`, 'ok'); } catch { phMsg(esc(b.dataset.copy), 'ok'); } });
     $$('[data-ticket]').forEach((b) => b.onclick = () => openTicket(b.dataset.ticket));
     // Team
@@ -2386,7 +2386,11 @@
       if (applying || !stack.length || key === top()) return;
       if (key !== 'home') { stack.push(key); history.pushState({ lk: key, i: stack.length - 1 }, ''); return; }
       const j = stack.lastIndexOf(key);
-      if (j >= 0) { applying = true; stack.length = j + 1; history.go(j - (history.state && Number.isInteger(history.state.i) ? history.state.i : j + 1)); setTimeout(() => { applying = false; }, 400); }
+      // Go back only to an entry this page made itself (owner, 11 Dec 2026: My Apps went back to the log-in screen when the
+      // browser's own entry had no state, e.g. after the address's #part changed): otherwise add My Apps as a new entry.
+      const at = history.state && history.state.lk && Number.isInteger(history.state.i) ? history.state.i : -1;
+      if (j >= 0 && at > j) { applying = true; stack.length = j + 1; history.go(j - at); setTimeout(() => { applying = false; }, 400); }
+      else if (j >= 0) { stack.length = j + 1; history.pushState({ lk: key, i: j }, ''); }
       else { stack[stack.length - 1] = key; history.replaceState({ lk: key, i: stack.length - 1 }, ''); }
     }
     function show(key) {
@@ -2405,6 +2409,7 @@
   // the top bar again, after something it shows changed (the business, join requests, two-step)
   function renderSide() { if (document.getElementById('lkshell')) renderTop(); }
   const TITLES = { devices: 'My devices', settings: 'Settings', signin: 'Login and security', manage: 'Management' };
+  const navTitle = (k) => (k === 'manage' && S.posApp ? 'POS' : TITLES[k] || '');
   // ---- the top bar: logo, business, you
   function renderTop() {
     const el = document.getElementById('lktop'); if (!el) return;
@@ -2421,7 +2426,7 @@
       ? `<select id="tsw" aria-label="Switch company">${S.teams.map((t) => `<option value="${t.id}"${t.id === S.team.id ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</select>`
       : `<b>${esc(S.team.name)}</b>`;
     const sw = el.querySelector('#tsw'); if (sw) sw.onchange = () => loadTeam(sw.value);
-    el.querySelector('#ptitle').textContent = TITLES[S.nav] || '';
+    el.querySelector('#ptitle').textContent = navTitle(S.nav);
     el.querySelector('#umav').innerHTML = `<span class="lk-av">${av(S.user.id, me.display_name || S.user.email)}</span>`;
   }
 
@@ -2468,8 +2473,9 @@
     }, 'usermenu');
   }
   async function signOut() { Mgmt.lock(); await api.signOut(); S.team = null; gate(); }
-  function setNav(k) {
+  function setNav(k, o = {}) {
     if (k === 'manage' && !canMgmt()) k = 'settings';
+    S.posApp = k === 'manage' && !!o.pos;   // POS online: Management showing only the POS pages (owner, 11 Dec 2026)
     if (!TITLES[k]) { S.nav = null; S.home = true; renderHome(); Hist.move('home'); return; }   // the chat views were deleted: the Riyeser home
     S.nav = k; closePops();
     if (S.home || S.view || !document.getElementById('lkshell')) { S.home = false; render(); } else { renderTop(); renderMain(); }
@@ -2481,7 +2487,7 @@
   function renderMain() {
     const el = document.getElementById('main'); if (!el) return;
     const k = S.nav;
-    el.innerHTML = `<div class="lk-view" id="mview" data-view="${k}"><div class="lk-vtop"><h1>${esc(TITLES[k] || '')}</h1>
+    el.innerHTML = `<div class="lk-view" id="mview" data-view="${k}"><div class="lk-vtop"><h1>${esc(navTitle(k))}</h1>
       <button class="lk-ib lk-vclose" id="vclose" aria-label="Back to the Riyeser home" title="Back to the Riyeser home">${ic('x')}</button></div>${viewHtml(k)}</div>`;
     el.querySelector('#vclose').onclick = () => { S.home = true; renderHome(); Hist.move('home'); };
     el.querySelector('#mview').classList.toggle('cc-host', k === 'manage' && canMgmt() && Mgmt.open() && !(needs2step() && !S.mfaOn));
@@ -2561,7 +2567,7 @@
   }
   function ccCtx() {
     const d = S.ccData || {};
-    return { host: 'web', chat: true, admin: isAdmin() && Mgmt.open(), viewer: canShops() && Mgmt.open(), perms: (S.myAccess || {}).perms || null, accessRole: (S.myAccess || {}).role || '', owner: isOwner(), biz: true, online: navigator.onLine !== false && [d.devs, d.lic, d.hist].some((x) => x != null), loading: !S.ccData || S.ccData.ws !== S.team.id, locked: true,
+    return { host: 'web', chat: true, posApp: !!S.posApp, admin: isAdmin() && Mgmt.open(), viewer: canShops() && Mgmt.open(), perms: (S.myAccess || {}).perms || null, accessRole: (S.myAccess || {}).role || '', owner: isOwner(), biz: true, online: navigator.onLine !== false && [d.devs, d.lic, d.hist].some((x) => x != null), loading: !S.ccData || S.ccData.ws !== S.team.id, locked: true,
       shops: !!(d.shops && (d.shops.sites || []).length), pos: (S.homeProducts || []).some((p) => p.module === 'pos' && (['trial', 'active'].includes(p.status) || (p.status === 'cancelled' && p.active))), prices: { ...PRICE, ...Object.fromEntries(PLANS.flatMap((p) => p.mods.map((m) => [m, planPrice(p.id)]))) }, now: Date.now(), demo: DEMO, tools: mgToolsHtml(), notice: mgNoticeHtml() };
   }
   function ccModel() {
@@ -2628,7 +2634,7 @@
       async own(name, data) {
         if (!Mgmt.open()) { renderMain(); return true; }
         if (name === 'lock') { Mgmt.lock(); return true; }
-        if (name === 'link') { S.home = true; renderHome(); Hist.move('home'); return true; }   // Riyeser home (the portal)
+        if (name === 'link') { S.posApp = false; S.home = true; renderHome(); Hist.move('home'); return true; }   // Riyeser home (the portal)
         // plans, billing, programs and PCs live in Riyeser home (the Riyeser Link Chat program opens it in the browser)
         if (name === 'home') { if (/Electron/.test(navigator.userAgent)) window.open('https://riyeser.com/account/#cx-billing', '_blank', 'noopener'); else { S.home = true; renderHome(); Hist.move('home'); } return true; }
         if (name === 'copy') { try { await navigator.clipboard.writeText(data.text || ''); phMsg(data.what === 'link' ? 'Link code copied. Give it to the new PC by phone or text.' : data.what === 'joinlink' ? 'Join link copied. They open it, log in or make a free account, and you approve them.' : /^https:/.test(data.text || '') ? 'Invitation link copied.' : /^JOIN-/.test(data.text || '') ? 'Join code copied.' : 'Company ID copied.', 'ok'); } catch { /* select it instead */ } return true; }
