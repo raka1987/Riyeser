@@ -37,3 +37,9 @@ Every problem an agent fixed: what it was, why it happened, the fix, and what to
 - Cause: website/book/book.js `hoursFor()` only matched exact dates, but the server (`bk_public_page`) sends opening hours for the next 7 days only.
 - Fix: a day past that list uses its weekday's hours (the hours are weekly). Test: team/test/booking-page-test.js (day 8 fully booked: Full; day 13: Closed).
 - Next time: when the screen looks something up by date, check how many days the server actually sends and what happens past the end of that list.
+
+## 2026-12-11 Windows build (main): 59 tests failed because the run went past midnight
+- Problem: Build desktop app after #216 failed (Trade Debtors 0, inventory account != stock value, chart ends a day early), so no installers were built.
+- Cause: test files on `main` set `TODAY = date.today()` when they load; pytest started 23:59 UTC, so after midnight the program dated sales a day later than the tests checked the books.
+- Fix: `move_today_on()` in main's tests/conftest.py moves a yesterday TODAY (and YDAY) on to today before each test. PR #218 (to main). Test: tests/test_tests_past_midnight.py.
+- Next time: when CI fails across many unrelated tests, compare the run's start time with midnight UTC before reading code; re-create it by faking date.today() only while tests load.
