@@ -100,7 +100,7 @@
 
   // Riyeser Link Chat's Management (ctx.chat, owner 3 Dec 2026) is only about the chat: people, joining, branches,
   // security and the business's details. Plans, billing, programs and PCs are in Riyeser home and Riyeser Central.
-  const CHAT_SECTIONS = ['overview', 'shops', 'people', 'security', 'settings'];   // Shops: only for a business with shops (ctx.shops)
+  const CHAT_SECTIONS = ['overview', 'shops', 'people', 'security', 'settings'];   // Shops: a business with shops (ctx.shops) or POS (ctx.pos)
   const CHAT_HIDDEN_TABS = ['settings:online'];
   // Riyeser Link Chat while the phones are off: team chat only, so no extensions, branch numbers or calls between sites
   const chatOnly = (ctx) => !!ctx.chat;   // Users & licences stays: who may use what, and the users each plan has
@@ -115,17 +115,22 @@
     const p = ctx.perms || {};
     return SECTIONS.filter((s) => ((s.id === 'shops' && p.reports && shopsOn(ctx)) || (s.id === 'people' && p.people)));
   }
+  // POS online (owner, 11 Dec 2026: "POS should show income and reports, the same as the back end of POS, nothing else"):
+  // My Apps → Open POS online shows only Shops, with its POS tabs. Anyone who may see shop reports gets it.
+  const POS_TABS = ['today', 'reports', 'stock', 'staff', 'changes'];
   function sections(ctx = {}) {
+    if (ctx.posApp) return (ctx.admin || (ctx.viewer && (ctx.perms || {}).reports)) ? SECTIONS.filter((s) => s.id === 'shops') : [];
     if (!ctx.admin) return ctx.viewer && ctx.biz !== false ? viewerSections(ctx) : [];
     // Communications (the office phones) is hidden while Riyeser Link Office is redesigned (owner, 3 Dec 2026).
     return SECTIONS.filter((s) => (!s.ownerOnly || ctx.owner) && (!s.biz || ctx.biz) && (APPS_ON || !APP_SECTIONS.includes(s.id) || (s.id === 'shops' && shopsOn(ctx))) && (!ctx.chat || CHAT_SECTIONS.includes(s.id))
-      && (s.id !== 'shops' || !ctx.chat || ctx.shops));
+      && (s.id !== 'shops' || !ctx.chat || ctx.shops || ctx.pos));   // POS on trial, paid or cancelled-but-working: Shops, to turn online reports on (11 Dec 2026)
   }
   function tabsOf(sec, ctx = {}, mode = 'full') {
     if (!ctx.admin && ctx.viewer && sec === 'people') return [{ id: 'access', label: 'Access', planned: false, fullOnly: false, need: '' }];
     return sectionOf(sec).tabs.map(([id, label, isPlanned, fullOnly, need]) => ({ id, label, planned: !!isPlanned, fullOnly: !!fullOnly, need: need || '' }))
       .filter((t) => (!t.fullOnly || mode === 'full') && (t.need !== 'pc' || ctx.host === 'central') && (t.need !== 'biz' || ctx.biz) && !(ctx.chat && CHAT_HIDDEN_TABS.includes(`${sec}:${t.id}`)))
-      .filter((t) => !(ctx.chat && t.planned))   // nothing "Planned" in the chat: only what works today
+      .filter((t) => !(ctx.chat && t.planned))
+      .filter((t) => !(ctx.posApp && sec === 'shops' && !POS_TABS.includes(t.id)))   // nothing "Planned" in the chat: only what works today
       .map((t) => (chatOnly(ctx) && sec === 'settings' && t.id === 'branches' ? { ...t, label: 'Branches' } : t));
   }
   /** Sections that can't be shown right now because they need Riyeser online. */
@@ -296,6 +301,9 @@
   function barHtml(model, ctx, state) {
     const b = badges(model, ctx); const cur = state.more ? 'more' : state.sec === 'overview' ? 'home' : state.sec === 'people' ? 'people' : state.sec === 'shops' ? 'shops' : 'more';
     const item = (k, icon, label, attrs, n = 0) => `<button type="button" ${attrs}${cur === k ? ' class="on" aria-current="page"' : ''}>${ic(icon)}<span>${label}</span>${n ? `<i class="cc-nb">${n}</i>` : ''}</button>`;
+    // POS online: its takings, and My Apps to leave
+    if (ctx.posApp) return `<button type="button" data-cc-nav="shops"${!state.more ? ' class="on" aria-current="page"' : ''}>${ic('store')}<span>POS</span></button>`
+      + `<button type="button" data-cc-act="link">${ic('grid')}<span>My Apps</span></button>`;
     // someone who only sees Shops (and maybe Access): those, and Lock
     if (!ctx.admin && ctx.viewer) return sections(ctx).map((s) => item(s.id, s.icon, esc(s.label), `data-cc-nav="${s.id}"`)).join('')
       + (ctx.chat ? `<button type="button" data-cc-act="link">${ic('grid')}<span>My Apps</span></button>` : `<button type="button" data-cc-act="lock">${ic('lock')}<span>Lock</span></button>`);
