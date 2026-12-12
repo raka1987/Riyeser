@@ -43,3 +43,9 @@ Every problem an agent fixed: what it was, why it happened, the fix, and what to
 - Cause: test files on `main` set `TODAY = date.today()` when they load; pytest started 23:59 UTC, so after midnight the program dated sales a day later than the tests checked the books.
 - Fix: `move_today_on()` in main's tests/conftest.py moves a yesterday TODAY (and YDAY) on to today before each test. PR #218 (to main). Test: tests/test_tests_past_midnight.py.
 - Next time: when CI fails across many unrelated tests, compare the run's start time with midnight UTC before reading code; re-create it by faking date.today() only while tests load.
+
+## 2026-12-12 Website: pricing page headings skipped a level (h1 → h3)
+- Problem: on riyeser.com/pricing.html a screen reader's heading list went from "Simple pricing" (h1) straight to the Invoices and POS cards (h3), so the cards sat outside any section.
+- Cause: website/build.mjs `planCard()` uses h3 (right on the home page, under an h2), but the pricing page put the cards directly under its h1.
+- Fix: a visually hidden "Plans" h2 (`.vh` in site-new.css) labels the cards' section; nothing moves on screen. Test: team/test/site-headings-test.js (every sitemap page + 404, no browser).
+- Next time: run site-headings-test.js after any new page or shared card in build.mjs; a11y-test.js still checks deleted pages and the old "Skip to content" wording, so read its failures as stale before trusting them.

@@ -243,7 +243,7 @@ for (const p of available()) page({ path: `products/${p.id}.html`, active: p.id,
 
 page({ path: 'pricing.html', active: 'pricing', title: 'Pricing — Riyeser', description: `Riyeser pricing: ${available().map((p) => `${p.name} ${priceSummary(p)}`).join(', ')}. Free for ${TRIAL}, no card.`,
   body: (up) => `<section class="hero slim"><div class="wrap"><h1>Simple pricing</h1><p class="lead">One price per product, in US dollars, wherever you are. Every product is free for ${TRIAL}, with no card needed.</p></div></section>
-  <section class="sec" style="padding-top:0"><div class="wrap">${plans(up)}
+  <section class="sec" style="padding-top:0" aria-labelledby="plansh"><div class="wrap"><h2 class="vh" id="plansh">Plans</h2>${plans(up)}
   <p class="fine" style="text-align:center;margin-top:24px">Prices in US dollars a month: Invoices per business, POS per terminal. Use one or both. More products are on the way.</p></div></section>
   <section class="sec soft"><div class="wrap"><div class="shead"><h2>Questions</h2></div>${faqHtml()}</div></section>${band(up)}` });
 
