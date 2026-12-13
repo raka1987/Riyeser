@@ -44,4 +44,20 @@ const two = cc.sample(now);
 two.shops = { ...two.shops, sites: two.shops.sites.filter((x) => ['s-suva', 's-hq'].includes(x.id)) };
 assert.ok(text(page(two, { tab: 'today' })).includes('All shops'));
 
-console.log('shops-one-shop-test: ok');
+// Download CSV gives the rows the screen shows ("a CSV with exactly the same rows"): by product for one shop, by shop for several
+const csvOf = async (m, state = {}) => {
+  let got = null;
+  const act = cc.actions({ state: { sec: 'shops', tab: 'reports', ...state }, draw() {} }, { model: () => m, toast() {}, download: async (file, csv) => { got = { file, csv }; } });
+  await act('shop-csv', {});
+  return got;
+};
+(async () => {
+  const c1 = await csvOf(one);
+  assert.ok(/^Shops by item /.test(c1.file), `one shop's CSV is by product: ${c1.file}`);
+  assert.ok(c1.csv.includes('Island Cold Brew 330 ml'), 'product rows in the CSV');
+  const cm = await csvOf(many);
+  assert.ok(/^Shops by shop /.test(cm.file), `several shops' CSV is by shop: ${cm.file}`);
+  const ch = await csvOf(one, { rby: 'hour' });
+  assert.ok(/^Shops by hour /.test(ch.file), 'a chosen grouping is kept');
+  console.log('shops-one-shop-test: ok');
+})().catch((e) => { console.error(e); process.exit(1); });
