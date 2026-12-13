@@ -881,6 +881,8 @@
   const shopsOf = (sh) => (sh.sites || []).filter((s) => s.kind === 'shop');
   /** The business's one shop, when it has exactly one and no warehouse or head office; else null. */
   const onlyShop = (sh) => ((sh.sites || []).length === 1 && shopsOf(sh).length === 1 ? shopsOf(sh)[0] : null);
+  // Reports' grouping: the one chosen, else by product for one shop and by shop for several (the screen and its CSV alike)
+  const reportBy = (sh, rby) => (REPORT_BY.some((x) => x[0] === rby) ? rby : onlyShop(sh) ? 'item' : 'shop');
   const colourOf = (sh, id) => { const i = (sh.sites || []).findIndex((s) => s.id === id); return SHOP_COLOURS[(i < 0 ? 0 : i) % SHOP_COLOURS.length]; };
   const swatch = (c) => `<i class="cc-sh-dot" style="background:${c}"></i>`;
 
@@ -1110,7 +1112,7 @@
   }
   function shopsReports(sh, model, ctx, state, tw) {
     const today = sh.today || isoDay(ctx.now || Date.now()); const from = state.rfrom || addDays(today, -6); const to = state.rto || today;
-    const by = REPORT_BY.some((x) => x[0] === state.rby) ? state.rby : onlyShop(sh) ? 'item' : 'shop'; const site = (sh.sites || []).some((s) => s.id === state.rsite) ? state.rsite : '';
+    const by = reportBy(sh, state.rby); const site = (sh.sites || []).some((s) => s.id === state.rsite) ? state.rsite : '';
     const names = Object.fromEntries((sh.sites || []).map((s) => [s.id, s.name]));
     const rep = shopReport(sh.events, by, { site, from, to }, names); const costs = !!sh.costs;
     const outside = sh.eventsFrom && from < sh.eventsFrom;
@@ -2060,7 +2062,7 @@
           const m = h.model() || {}; const sh = shopsAs(m.shops || {}, m.accessControl, st.viewAs); const tw = taxWord((m.business || {}).country);
           const today = sh.today || isoDay(Date.now());
           let csv; let file;
-          if (name === 'shop-csv') { const by = REPORT_BY.some((x) => x[0] === st.rby) ? st.rby : 'shop'; const from = st.rfrom || addDays(today, -6); const to = st.rto || today;
+          if (name === 'shop-csv') { const by = reportBy(sh, st.rby); const from = st.rfrom || addDays(today, -6); const to = st.rto || today;
             csv = reportCsv(shopReport(sh.events, by, { site: st.rsite || '', from, to }, Object.fromEntries((sh.sites || []).map((s) => [s.id, s.name]))), by, { costs: !!sh.costs, tax: tw }); file = `Shops by ${by} ${from} to ${to}.csv`; }
           else { const { sites, items } = stockMatrix(sh); csv = `\ufeff${[['Product', 'Code', ...sites.map((s) => s.name), 'All'], ...items.map((it) => [it.name, it.sku || '', ...sites.map((s) => (it.at[s.id] ? it.at[s.id].qty : '')), sites.reduce((n, s) => n + Number((it.at[s.id] || {}).qty || 0), 0)])].map((r) => r.map(csvCell).join(',')).join('\r\n')}\r\n`; file = `Stock at every shop ${today}.csv`; }
           if (h.download) await h.download(file, csv); else download(file, csv);
