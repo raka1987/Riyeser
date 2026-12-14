@@ -43,3 +43,9 @@ Every problem an agent fixed: what it was, why it happened, the fix, and what to
 - Cause: test files on `main` set `TODAY = date.today()` when they load; pytest started 23:59 UTC, so after midnight the program dated sales a day later than the tests checked the books.
 - Fix: `move_today_on()` in main's tests/conftest.py moves a yesterday TODAY (and YDAY) on to today before each test. PR #218 (to main). Test: tests/test_tests_past_midnight.py.
 - Next time: when CI fails across many unrelated tests, compare the run's start time with midnight UTC before reading code; re-create it by faking date.today() only while tests load.
+
+## 2026-12-14 API webhooks job (main): red on every run since 27 Nov, with an empty log
+- Problem: .github/workflows/api-webhooks.yml failed 37 times in a row, printing nothing, so no API webhooks were sent and nobody could tell why.
+- Cause: `token=$(supabase projects api-keys ... 2>/dev/null | jq ...)` under `set -euo pipefail`: the failing CLI stopped the script on that line, its error was thrown away, and the "Couldn't read the key" message below never ran.
+- Fix: keep the CLI's error, `|| true` on the pipeline, then fail with an ::error:: that says why and what to do. PR #222 (to main, MAJOR). Test: main's tests/test_api_webhooks_workflow.py.
+- Next time: a scheduled workflow that fails with an empty log: look for `$(... 2>/dev/null | ...)` under `set -e`/pipefail; workflows live on `main`, not module/desk-assistant.
