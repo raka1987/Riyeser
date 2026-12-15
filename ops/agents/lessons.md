@@ -43,3 +43,9 @@ Every problem an agent fixed: what it was, why it happened, the fix, and what to
 - Cause: test files on `main` set `TODAY = date.today()` when they load; pytest started 23:59 UTC, so after midnight the program dated sales a day later than the tests checked the books.
 - Fix: `move_today_on()` in main's tests/conftest.py moves a yesterday TODAY (and YDAY) on to today before each test. PR #218 (to main). Test: tests/test_tests_past_midnight.py.
 - Next time: when CI fails across many unrelated tests, compare the run's start time with midnight UTC before reading code; re-create it by faking date.today() only while tests load.
+
+## 2026-12-12 Status page: still promised Riyeser Link Office desk phones
+- Problem: riyeser.com/status/ ended with "Riyeser Link Office desk phones keep working on the office network during an internet problem", for a program deleted on 9 Dec.
+- Cause: the 9 Dec clean-up removed Link Office from the site, team.js and HQ, but website/status/status.js (drawn by script, so grepping public HTML misses it) kept the line.
+- Fix: the line is gone; the footer only points to support. Test: team/test/status-page-test.js (plain Node, pretend public_status()).
+- Next time: before starting, list every file in open PRs (build.mjs, team.js, control-centre.js were all taken today); after a product is deleted, grep the scripts too, not just the built HTML.
