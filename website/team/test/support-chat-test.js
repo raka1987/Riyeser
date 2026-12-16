@@ -1,7 +1,8 @@
 // Live chat with Riyeser Support (support-chat.js), in the demo: "Chat with Riyeser Support" opens the request
 // straight away as a chat; "Riyeser Support is here"; Enter sends without closing it; Riyeser's answer and
-// "typing…" show up by themselves; Shift+Enter is a new line; at phone width no sideways scrolling; and with a
-// database that has no live chat yet (support_chat missing) the request works exactly as before.
+// "typing…" show up by themselves; Shift+Enter is a new line; at phone width no sideways scrolling; on a slow
+// connection nothing is sent twice or lost; and with a database that has no live chat yet (support_chat missing) the
+// request works exactly as before.
 // Run: build the site, serve website/public on port 8090 (LINK_BASE for another), then: node website/team/test/support-chat-test.js
 const { chromium, devices } = require('playwright');
 const BASE = process.env.LINK_BASE || 'http://127.0.0.1:8090';
@@ -31,6 +32,28 @@ const BASE = process.env.LINK_BASE || 'http://127.0.0.1:8090';
   };
   const pg = await b.newPage({ viewport: { width: 1280, height: 900 } }); await run(pg);
   const ph = await b.newPage({ ...devices['iPhone 13'] }); await run(ph);
+
+  // a slow connection: a second Enter (or a held one) sends the message once, and what's typed meanwhile is kept
+  const sl = await b.newPage({ viewport: { width: 1280, height: 900 } }); sl.on('pageerror', (e) => errs.push(e.message));
+  await sl.goto(BASE + '/link/?demo'); await sl.waitForFunction(() => window.RiyeserTeam && window.RiyeserTeam.state.team);
+  await sl.evaluate(() => {
+    const real = window.RiyeserSupportChat.start; window.sent = []; window.failNext = false;
+    window.RiyeserSupportChat = { start: (d, o) => real(d, { ...o, api: { ...o.api, replyTicket: async (id, text) => {
+      window.sent.push(text); await new Promise((r) => setTimeout(r, 1500));
+      if (window.failNext) { window.failNext = false; throw new Error('No internet.'); }
+      return o.api.replyTicket(id, text);
+    } } }) };
+  });
+  await sl.evaluate(() => window.RiyeserTeam.getHelp(undefined, { chat: true })); await sl.waitForSelector('#ghf');
+  await sl.fill('#ghf input[name=subject]', 'Slow internet'); await sl.fill('#ghf textarea', 'Hello'); await sl.click('#ghf .btn.p'); await sl.waitForSelector('.tlive.on', { timeout: 8000 });
+  const box = '#trf textarea'; const idle = () => sl.waitForFunction(() => !document.querySelector('#treply').disabled, null, { timeout: 8000 });
+  await sl.type(box, 'My till is stuck'); await sl.press(box, 'Enter'); await sl.press(box, 'Enter');
+  await sl.type(box, 'on the pay screen'); await sl.press(box, 'Enter'); await idle();
+  check((await sl.evaluate(() => window.sent.join('|'))) === 'My till is stuck', 'slow connection: pressing Enter again sends the message once');
+  check((await sl.inputValue(box)) === 'on the pay screen', 'slow connection: what I type while it sends stays in the box');
+  check(!(await sl.textContent('#trerr')).trim(), 'slow connection: no error for the extra Enter');
+  await sl.evaluate(() => { window.failNext = true; }); await sl.press(box, 'Enter'); await sl.type(box, 'since 9 am'); await idle();
+  check((await sl.inputValue(box)) === 'on the pay screen\nsince 9 am' && (await sl.textContent('#trerr')).includes('No internet'), 'a message that didn\'t send goes back in the box, before what I typed since');
 
   // an older database: support_chat isn't there (the demo api without it): no live line, Reply works as before
   const po = await b.newPage({ viewport: { width: 1280, height: 900 } }); po.on('pageerror', (e) => errs.push(e.message));
