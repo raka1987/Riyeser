@@ -14,7 +14,7 @@
     const conv = d.querySelector('.tconv'); const form = d.querySelector('#trf');
     if (!conv || !o || !o.api || typeof o.api.supportChat !== 'function') return null;
     let last = Number(o.last) || 0; let status = o.status; let typing = null; let typedAt = 0;
-    let stopped = false; let busy = false; let live = false; let timer = null; let unsub = null;
+    let stopped = false; let busy = false; let live = false; let sending = false; let timer = null; let unsub = null;
     const ago = o.ago || (() => 'just now');
     const bar = document.createElement('p'); bar.className = 'tlive small'; bar.setAttribute('aria-live', 'polite');
     const show = (r) => {
@@ -35,12 +35,13 @@
       const send = form && form.querySelector('#treply'); if (!send) return;
       const err = form.querySelector('#trerr');
       form.onsubmit = async (e) => {
-        e.preventDefault(); const text = String(ta.value || '').trim();
+        e.preventDefault(); if (sending) return;   // Enter again while one is on its way: it stays in the box
+        const text = String(ta.value || '').trim();
         if (!text) { if (err) err.innerHTML = '<div class="err">Write your message first.</div>'; return; }
-        send.disabled = true;
-        try { await o.api.replyTicket(o.id, text); ta.value = ''; if (err) err.innerHTML = ''; typing = false; await tick(true); }
-        catch (x) { if (err) err.innerHTML = `<div class="err">${esc(x && x.message ? x.message : 'That didn\'t send. Try again.')}</div>`; }
-        finally { send.disabled = false; ta.focus(); }
+        sending = true; send.disabled = true; ta.value = '';   // emptied now, so what's typed while it sends is kept
+        try { await o.api.replyTicket(o.id, text); if (err) err.innerHTML = ''; typing = false; await tick(true); }
+        catch (x) { ta.value = ta.value ? text + '\n' + ta.value : text; if (err) err.innerHTML = `<div class="err">${esc(x && x.message ? x.message : 'That didn\'t send. Try again.')}</div>`; }
+        finally { sending = false; send.disabled = false; ta.focus(); }
       };
       send.textContent = 'Send';
       ta.setAttribute('placeholder', 'Type a message… (Enter sends, Shift+Enter for a new line)');
@@ -60,7 +61,7 @@
         r.messages.forEach((m) => { if (Number(m.id) > last && !conv.querySelector(`[data-mid="${Number(m.id)}"]`)) { add(m); added++; } last = Math.max(last, Number(m.id) || 0); });
         if (added && (atEnd || force)) conv.scrollTop = conv.scrollHeight;
         show(r);
-        if (r.status === 'done' && status !== 'done' && typeof o.reopen === 'function' && !String(ta && ta.value || '').trim()) { stop(); o.reopen(); return; }   // marked resolved: show Confirm fixed / the rating
+        if (r.status === 'done' && status !== 'done' && typeof o.reopen === 'function' && !sending && !String(ta && ta.value || '').trim()) { stop(); o.reopen(); return; }   // marked resolved: show Confirm fixed / the rating
         status = r.status || status;
       } catch { if (!live) { stop(); bar.remove(); } } finally { busy = false; }
     }
