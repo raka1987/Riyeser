@@ -4,6 +4,8 @@
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
   const num = v => { const n = parseFloat(String(v || "").replace(/[,$]/g, "")); return isNaN(n) ? 0 : n; };
   const money = n => (n < 0 ? "-$" : "$") + Math.abs(n).toLocaleString("en-AU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  // days after a date ("2026-09-20"), whatever the clocks do in between (daylight saving starting lost a day)
+  const plusDays = (day, n) => { const d = new Date(day); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 
   // sidebar sections: remember which are open; close the top-bar menus on an outside click
   try {
@@ -165,7 +167,7 @@
       const c = CONTACTS[e.target.value];
       if (c) {
         const dt = $("#date").value;
-        if (dt) { const d = new Date(dt); d.setDate(d.getDate() + (c.terms || 0)); $("#due_date").value = d.toISOString().slice(0, 10); }
+        if (dt) $("#due_date").value = plusDays(dt, c.terms || 0);
         $$("#lines tbody tr", docForm).forEach(tr => {
           const a = $("[name=line_account]", tr);
           if (c.account && !$("[name=line_item]", tr).value && !a.dataset.touched) a.value = c.account;
