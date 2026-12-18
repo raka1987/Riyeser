@@ -55,6 +55,23 @@ const BASE = process.env.LINK_BASE || 'http://127.0.0.1:8090';
   await sl.evaluate(() => { window.failNext = true; }); await sl.press(box, 'Enter'); await sl.type(box, 'since 9 am'); await idle();
   check((await sl.inputValue(box)) === 'on the pay screen\nsince 9 am' && (await sl.textContent('#trerr')).includes('No internet'), 'a message that didn\'t send goes back in the box, before what I typed since');
 
+  // Riyeser Support marks it resolved while I'm half-way through typing: my text stays; once I empty the box, the
+  // request shows Confirm fixed / the rating (it used to be skipped for good)
+  const rs = await b.newPage({ viewport: { width: 1280, height: 900 } }); rs.on('pageerror', (e) => errs.push(e.message));
+  await rs.goto(BASE + '/link/?demo'); await rs.waitForFunction(() => window.RiyeserTeam && window.RiyeserTeam.state.team);
+  await rs.evaluate(() => {
+    const real = window.RiyeserSupportChat.start; window.resolved = false; window.reopened = 0;
+    window.RiyeserSupportChat = { start: (d, o) => real(d, { ...o, reopen: () => { window.reopened++; }, api: { ...o.api, supportChat: async (...a) => {
+      const r = await o.api.supportChat(...a); return window.resolved ? { ...r, status: 'done' } : r; } } }) };
+  });
+  await rs.evaluate(() => window.RiyeserTeam.getHelp(undefined, { chat: true })); await rs.waitForSelector('#ghf');
+  await rs.fill('#ghf input[name=subject]', 'Resolved while typing'); await rs.fill('#ghf textarea', 'Hello'); await rs.click('#ghf .btn.p'); await rs.waitForSelector('.tlive.on', { timeout: 8000 });
+  await rs.type('#trf textarea', 'half a thought'); await rs.evaluate(() => { window.resolved = true; }); await rs.waitForTimeout(4000);
+  check((await rs.evaluate(() => window.reopened)) === 0 && (await rs.inputValue('#trf textarea')) === 'half a thought', 'resolved while I type: my text stays in the box');
+  await rs.fill('#trf textarea', '');
+  const shown = await rs.waitForFunction(() => window.reopened === 1, null, { timeout: 8000 }).then(() => true, () => false);
+  check(shown, 'resolved while I type: once the box is empty, Confirm fixed / the rating shows');
+
   // an older database: support_chat isn't there (the demo api without it): no live line, Reply works as before
   const po = await b.newPage({ viewport: { width: 1280, height: 900 } }); po.on('pageerror', (e) => errs.push(e.message));
   await po.goto(BASE + '/link/?demo'); await po.waitForFunction(() => window.RiyeserTeam && window.RiyeserTeam.state.team);

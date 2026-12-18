@@ -43,3 +43,9 @@ Every problem an agent fixed: what it was, why it happened, the fix, and what to
 - Cause: test files on `main` set `TODAY = date.today()` when they load; pytest started 23:59 UTC, so after midnight the program dated sales a day later than the tests checked the books.
 - Fix: `move_today_on()` in main's tests/conftest.py moves a yesterday TODAY (and YDAY) on to today before each test. PR #218 (to main). Test: tests/test_tests_past_midnight.py.
 - Next time: when CI fails across many unrelated tests, compare the run's start time with midnight UTC before reading code; re-create it by faking date.today() only while tests load.
+
+## 2026-12-18 Support chat: "Confirm fixed" and the rating never showed if Support resolved while the customer was typing
+- Problem: on riyeser.com/account, a live help chat marked resolved while the customer had unsent text in the box never showed Confirm fixed / "How did we do?", even after they emptied the box.
+- Cause: website/team/support-chat.js `tick()` put off reopening the request while something was being written, but still saved `status = 'done'`, so later checks no longer saw the change.
+- Fix: while it waits, it doesn't save the new status, so each check asks again and the request reopens once the box is empty. Test: team/test/support-chat-test.js ("resolved while I type").
+- Next time: when code delays acting on a change ("not now, the user is busy"), check the "already seen it" state isn't updated, or the delayed action is lost.
