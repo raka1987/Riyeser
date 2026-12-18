@@ -61,7 +61,10 @@
         r.messages.forEach((m) => { if (Number(m.id) > last && !conv.querySelector(`[data-mid="${Number(m.id)}"]`)) { add(m); added++; } last = Math.max(last, Number(m.id) || 0); });
         if (added && (atEnd || force)) conv.scrollTop = conv.scrollHeight;
         show(r);
-        if (r.status === 'done' && status !== 'done' && typeof o.reopen === 'function' && !sending && !String(ta && ta.value || '').trim()) { stop(); o.reopen(); return; }   // marked resolved: show Confirm fixed / the rating
+        if (r.status === 'done' && status !== 'done' && typeof o.reopen === 'function') {   // marked resolved: show Confirm fixed / the rating,
+          if (!sending && !String(ta && ta.value || '').trim()) { stop(); o.reopen(); }   // once nothing is being written (until then,
+          return;                                                                         // each check asks again)
+        }
         status = r.status || status;
       } catch { if (!live) { stop(); bar.remove(); } } finally { busy = false; }
     }
