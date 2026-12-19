@@ -49,3 +49,9 @@ Every problem an agent fixed: what it was, why it happened, the fix, and what to
 - Cause: website/team/support-chat.js `tick()` put off reopening the request while something was being written, but still saved `status = 'done'`, so later checks no longer saw the change.
 - Fix: while it waits, it doesn't save the new status, so each check asks again and the request reopens once the box is empty. Test: team/test/support-chat-test.js ("resolved while I type").
 - Next time: when code delays acting on a change ("not now, the user is busy"), check the "already seen it" state isn't updated, or the delayed action is lost.
+
+## 2026-12-19 Shops reports: a shop's takings were called "US$"
+- Problem: on riyeser.com/account → Shops → Reports, the note under the table said "All amounts US$" to every POS business, though an Australian shop's figures are in A$.
+- Cause: website/team/control-centre.js `shopsReports` copied Riyeser's own rule (our prices are in US$) into the shop report; the till's takings are in the shop's own currency (see the comment on `usd()`).
+- Fix: the note says the amounts are in each shop's own currency. Test: team/test/shops-report-currency-test.js. (Found, not fixed: the stock CSV's "All" column can print 1.3000000000000003 for weighed products.)
+- Next time: grep customer-facing text for "US$" and check whether it's Riyeser's price or the customer's own money. control-centre-test.js already fails before any change (waits for the deleted #lkshell).
