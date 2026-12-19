@@ -49,3 +49,9 @@ Every problem an agent fixed: what it was, why it happened, the fix, and what to
 - Cause: website/team/support-chat.js `tick()` put off reopening the request while something was being written, but still saved `status = 'done'`, so later checks no longer saw the change.
 - Fix: while it waits, it doesn't save the new status, so each check asks again and the request reopens once the box is empty. Test: team/test/support-chat-test.js ("resolved while I type").
 - Next time: when code delays acting on a change ("not now, the user is busy"), check the "already seen it" state isn't updated, or the delayed action is lost.
+
+## 2026-12-19 Labels and receipts (main): a product code with a quote mark broke the barcode SVG
+- Problem: a code like PIPE-1/2" printed a broken barcode on the shelf label; a code like A1" onload="…" ran as a script on the label sheet.
+- Cause: riyeser/barcodes.py and barcode128.py `svg()` put the code into aria-label="…" unescaped, and labels_sheet.html prints it with |safe.
+- Fix: html.escape the code in that attribute. PR #228 (to main). Test: tests/test_barcode_svg_escape.py. MAJOR (security).
+- Next time: check open PRs' files BEFORE writing a fix (a Shops-report fix today was dropped: #126 touches control-centre.js); grep f-strings that build HTML/SVG for unescaped values, then where they're printed |safe.
