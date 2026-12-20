@@ -333,7 +333,8 @@ def apply(db, lines, codes=(), now=None):
     from .categories import parent_of   # a promotion on a main category covers its sub-categories too
     for c in cart:
         c["category_parent"] = parent_of(db, c["category"]) if c["category"] else None
-    priced, whole = price(promos, cart, now, codes)
+    from .biz_time import now as biz_now   # happy hours and dates go by the business's clock, not this PC's
+    priced, whole = price(promos, cart, now or biz_now(db), codes)
     used = []
     for n, (l, x) in enumerate(zip(lines, priced)):
         if x["promo"] or x["sale_share"]:
