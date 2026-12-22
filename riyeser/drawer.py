@@ -171,15 +171,19 @@ def backend(app=None):
 
 
 # ------------------------------------------------------------ ESC/POS receipt text
+def _plain(text):
+    """The text as the printer will print it: some characters become several (€ → EUR), so measure this, not the text."""
+    swap = {"’": "'", "‘": "'", "“": '"', "”": '"', "–": "-", "—": "-", "•": "*", "…": "...", "×": "x", "·": "-", "€": "EUR", "₹": "Rs"}
+    return "".join(swap.get(c, c) for c in str(text))
+
+
 def _enc(text):
     """ESC/POS printers' default code page is PC437: keep plain characters, swap the rest for close ones."""
-    swap = {"’": "'", "‘": "'", "“": '"', "”": '"', "–": "-", "—": "-", "•": "*", "…": "...", "×": "x", "·": "-", "€": "EUR", "₹": "Rs"}
-    out = "".join(swap.get(c, c) for c in str(text))
-    return out.encode("cp437", "replace")
+    return _plain(text).encode("cp437", "replace")
 
 
 def _row(left, right, width=WIDTH):
-    left, right = str(left), str(right)
+    left, right = _plain(left), _plain(right)
     room = width - len(right) - 1
     if len(left) > room:
         left = left[:max(room, 1)]
@@ -199,7 +203,7 @@ def money(cents, fmt=None):
 def _wrap(text, width):
     """A header or footer line broken at spaces to fit the paper (never cut off); at most 3 lines."""
     import textwrap
-    return (textwrap.wrap(str(text or ""), max(width, 1), break_long_words=True) or [""])[:3]
+    return (textwrap.wrap(_plain(text or ""), max(width, 1), break_long_words=True) or [""])[:3]
 
 
 def receipt_bytes(r, kick=False, width=WIDTH):
