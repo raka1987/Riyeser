@@ -49,3 +49,9 @@ Every problem an agent fixed: what it was, why it happened, the fix, and what to
 - Cause: website/team/support-chat.js `tick()` put off reopening the request while something was being written, but still saved `status = 'done'`, so later checks no longer saw the change.
 - Fix: while it waits, it doesn't save the new status, so each check asks again and the request reopens once the box is empty. Test: team/test/support-chat-test.js ("resolved while I type").
 - Next time: when code delays acting on a change ("not now, the user is busy"), check the "already seen it" state isn't updated, or the delayed action is lost.
+
+## 2026-12-22 POS receipts: euro and rupee price lines spilled past the paper's edge
+- Problem: on the receipt printer, a euro (or rupee) business's price lines were 2 (1) characters wider than the paper, so each price wrapped onto a line of its own.
+- Cause: main's riyeser/drawer.py `_row()`/`_wrap()` measured the text before `_enc()` swapped € for "EUR" and ₹ for "Rs" (… for "...").
+- Fix: `_plain()` does the swap; lines are measured and wrapped on the printed text. Test: main's tests/test_pos_money_format.py (euro 42/32 wide, rupee). PR #232.
+- Next time: when text is padded or cut to a width, check whether a later step (encoding, escaping, symbol swaps) changes its length. App tests need `fpdf`: with no network, a stub fpdf on PYTHONPATH lets the non-PDF tests run.
