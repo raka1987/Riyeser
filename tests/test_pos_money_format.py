@@ -51,6 +51,24 @@ def test_printed_receipt_uses_the_company_money_format():
     assert "1.234,56 EUR" in text and "$" not in text
 
 
+@pytest.mark.parametrize("fmt, width", [(EURO, 42), (EURO, 32), (dict(C.LEGACY_FORMAT, symbol="₹"), 42)])
+def test_printed_receipt_lines_fit_the_paper_with_a_euro_or_rupee_sign(fmt, width):
+    # € prints as "EUR" and ₹ as "Rs": the price must still end at the paper's edge, not spill onto the next line
+    data = dict(company="Synthetic Café", header=["Prices in € … incl. VAT"], number="S-1", date="2026-11-28",
+                lines=[(1, "Coffee", 123456), (2, "A very long product name that fills the line", 350)],
+                promos=[("Two for one", 175)], saved=175, total=123806, tax=1000, tax_name="VAT",
+                tenders=[("Cash", 123806)], change=0, footer=["Danke"], money_fmt=fmt, barcode=False)
+    raw = D.receipt_bytes(data, width=width)
+    for code in (D.INIT, D.CUT, D.BOLD_ON, D.BOLD_OFF, D.CENTRE, D.LEFT, D.DOUBLE, D.NORMAL):
+        raw = raw.replace(code, b"")
+    lines = raw.decode("cp437").split("\n")
+    for line in lines:
+        assert len(line) <= width, (len(line), line)
+    sym = "EUR" if fmt is EURO else "Rs"
+    priced = [l for l in lines if sym in l and l.startswith(("1 x", "2 x", "  Two", "TOTAL", "Cash"))]
+    assert len(priced) == 5 and all(len(l) == width for l in priced), priced
+
+
 @pytest.mark.skipif(not shutil.which("node"), reason="needs node")
 @pytest.mark.parametrize("fmt", [C.LEGACY_FORMAT, EURO, dict(C.LEGACY_FORMAT, symbol="¥", decimals=0),
                                  dict(C.LEGACY_FORMAT, symbol="CHF", space=True, group="’")])
