@@ -168,9 +168,10 @@ def _d(v):
 
 def compare_range(start, end, upto):
     """(start, end, words) of what the dates are measured against: one day against the same weekday last week, up
-    to a week against the week before, a calendar month against the month before, anything else against the same
-    number of days just before it. upto: the last day that has happened (a week or month still running is compared
-    day for day, so this week so far is set against last week up to the same weekday)."""
+    to a week against the week before, whole calendar months against as many months just before (a quarter against
+    the quarter before), anything else against the same number of days just before it. upto: the last day that has
+    happened (a week or month still running is compared day for day, so this week so far is set against last week up
+    to the same weekday)."""
     a = _d(start)
     b = min(_d(end), _d(upto)) if _d(upto) >= a else _d(end)
     n = (b - a).days + 1
@@ -179,10 +180,13 @@ def compare_range(start, end, upto):
         return p.isoformat(), p.isoformat(), f"last {p:%A}"
     if n <= 7 and (_d(end) - a).days + 1 <= 7:
         return (a - timedelta(days=7)).isoformat(), (b - timedelta(days=7)).isoformat(), "last week"
-    if a.day == 1 and (_d(end) + timedelta(days=1)).day == 1:
-        pm_end = a - timedelta(days=1)
-        pm = pm_end.replace(day=1)
-        return pm.isoformat(), min(pm + timedelta(days=n - 1), pm_end).isoformat(), "last month"
+    if a.day == 1 and (_d(end) + timedelta(days=1)).day == 1:   # whole months: the same number of months before
+        k = (_d(end).year - a.year) * 12 + _d(end).month - a.month + 1
+        y, m = divmod(a.year * 12 + a.month - 1 - k, 12)
+        pm_end, pm = a - timedelta(days=1), date(y, m + 1, 1)
+        words = {1: "last month", 3: "last quarter", 12: "last year"}.get(k, f"the {k} months before")
+        done = b == _d(end)   # finished: all of those months; still running: day for day
+        return pm.isoformat(), (pm_end if done else min(pm + timedelta(days=n - 1), pm_end)).isoformat(), words
     return (a - timedelta(days=n)).isoformat(), (a - timedelta(days=1)).isoformat(), f"the {n} days before"
 
 
