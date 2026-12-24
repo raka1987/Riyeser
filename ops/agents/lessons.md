@@ -49,3 +49,9 @@ Every problem an agent fixed: what it was, why it happened, the fix, and what to
 - Cause: website/team/support-chat.js `tick()` put off reopening the request while something was being written, but still saved `status = 'done'`, so later checks no longer saw the change.
 - Fix: while it waits, it doesn't save the new status, so each check asks again and the request reopens once the box is empty. Test: team/test/support-chat-test.js ("resolved while I type").
 - Next time: when code delays acting on a change ("not now, the user is busy"), check the "already seen it" state isn't updated, or the delayed action is lost.
+
+## 2026-12-24 POS Sales report: Last quarter compared with one month ("vs last month", sales up ~200%)
+- Problem: on `main`, the back office Sales report for Last quarter, a financial year or any whole months compared the dates with only the month before them.
+- Cause: riyeser/views/pos_sales_report.py `compare_range()` treated any "1st to month end" as one month and stepped back exactly one month.
+- Fix: as many whole months just before (last quarter / last year / the N months before); finished = all of them, still running = day for day. PR #235. Test: tests/test_sales_report_compare_months.py.
+- Next time: for date-range code, try a month, a quarter, a year and February. The tests only checked the cases the code was written for. On `main`, fpdf2 is missing here, so put a stand-in `fpdf` on PYTHONPATH in the scratchpad.
