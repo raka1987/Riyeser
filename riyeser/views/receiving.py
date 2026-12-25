@@ -56,7 +56,8 @@ def receive(db, doc_id, qtys, on=None, reference=None, prices=None):
     if not lines:
         raise PostingError("Type how many of each line arrived.")
     on = on or date.today().isoformat()
-    terms = po["terms_days"] if po["terms_days"] is not None else ((g.get("company") or {}).get("default_terms_days") or 30)
+    terms = po["terms_days"] if po["terms_days"] is not None else (g.get("company") or {}).get("default_terms_days")
+    terms = 30 if terms is None else terms   # 0 days (due on receipt) is kept, as Invoices does
     bill = save_document(db, "purchase", dict(
         contact_id=po["contact_id"], date=on,
         due_date=(date.fromisoformat(on) + timedelta(days=terms)).isoformat(),

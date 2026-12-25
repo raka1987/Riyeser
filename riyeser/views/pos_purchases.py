@@ -163,7 +163,8 @@ def _save(doc_id):
         raise PostingError("Add at least one product to the order.")
     on = f.get("date") or date.today().isoformat()
     c = db.execute("SELECT terms_days FROM contacts WHERE id=?", (sup,)).fetchone()
-    terms = c["terms_days"] if c["terms_days"] is not None else ((g.get("company") or {}).get("default_terms_days") or 30)
+    terms = c["terms_days"] if c["terms_days"] is not None else (g.get("company") or {}).get("default_terms_days")
+    terms = 30 if terms is None else terms   # 0 days (due on receipt) is kept, as Invoices does
     header = dict(contact_id=sup, date=on, due_date=(date.fromisoformat(on) + timedelta(days=terms)).isoformat(),
                   reference=(f.get("reference") or "").strip() or None, notes=(f.get("notes") or "").strip() or None,
                   tax_inclusive=bool(f.get("tax_inclusive")), number=(f.get("number") or "").strip() or None)

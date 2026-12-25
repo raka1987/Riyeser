@@ -293,7 +293,8 @@ def _order():
     made = []
     for sup, lines in by_supplier.items():
         c = db.execute("SELECT name, terms_days FROM contacts WHERE id=?", (sup,)).fetchone()
-        terms = c["terms_days"] if c["terms_days"] is not None else (g.company.get("default_terms_days") or 30)
+        terms = c["terms_days"] if c["terms_days"] is not None else g.company.get("default_terms_days")
+        terms = 30 if terms is None else terms   # 0 days (due on receipt) is kept, as Invoices does
         did = save_document(db, "purchase", dict(contact_id=sup, date=today.isoformat(),
                                                  due_date=(today + timedelta(days=terms)).isoformat()),
                             lines, "order")
