@@ -49,3 +49,9 @@ Every problem an agent fixed: what it was, why it happened, the fix, and what to
 - Cause: website/team/support-chat.js `tick()` put off reopening the request while something was being written, but still saved `status = 'done'`, so later checks no longer saw the change.
 - Fix: while it waits, it doesn't save the new status, so each check asks again and the request reopens once the box is empty. Test: team/test/support-chat-test.js ("resolved while I type").
 - Next time: when code delays acting on a change ("not now, the user is busy"), check the "already seen it" state isn't updated, or the delayed action is lost.
+
+## 2026-12-25 POS purchases: 0-day default terms made orders and bills due in 30 days
+- Problem: with Default credit terms 0 (due on receipt), POS purchase orders, Order these and the bill on receiving were due 30 days later (Invoices kept 0).
+- Cause: `default_terms_days or 30` in riyeser/views/pos_purchases.py, reorder.py, receiving.py (on `main`): 0 is falsy. shop_changes.py has the same, left (syncing).
+- Fix: fall back to 30 only when the value is None. PR #237 (to main). Test: tests/test_pos_purchases_due_on_receipt.py.
+- Next time: grep for `or <default>` on numbers a user may set to 0 (days, quantities, rates); this sandbox has no fpdf2, so put a stand-in fpdf on PYTHONPATH to run app tests.
