@@ -60,10 +60,20 @@ def _series(fig, start, end, by):
     return out
 
 
+def _before(start, end):
+    """The dates start..end are set against: whole calendar months against as many whole months just before (so each
+    month lines up with a month: a quarter against the quarter before), anything else the same number of days."""
+    a, b = _d(start), _d(end)
+    p_end = a - timedelta(days=1)
+    if a.day == 1 and (b + timedelta(days=1)).day == 1:
+        k = (b.year - a.year) * 12 + b.month - a.month + 1
+        y, m = divmod(a.year * 12 + a.month - 1 - k, 12)
+        return date(y, m + 1, 1), p_end
+    return p_end - timedelta(days=(b - a).days), p_end
+
+
 def trends_data(db, start, end, by):
-    days = (_d(end) - _d(start)).days + 1
-    p_end = _d(start) - timedelta(days=1)
-    p_start = p_end - timedelta(days=days - 1)
+    p_start, p_end = _before(start, end)
     fig = figures(db, start, end)
     pfig = figures(db, p_start.isoformat(), p_end.isoformat())
     cur = _series(fig, start, end, by)
