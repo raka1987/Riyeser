@@ -49,3 +49,9 @@ Every problem an agent fixed: what it was, why it happened, the fix, and what to
 - Cause: website/team/support-chat.js `tick()` put off reopening the request while something was being written, but still saved `status = 'done'`, so later checks no longer saw the change.
 - Fix: while it waits, it doesn't save the new status, so each check asks again and the request reopens once the box is empty. Test: team/test/support-chat-test.js ("resolved while I type").
 - Next time: when code delays acting on a change ("not now, the user is busy"), check the "already seen it" state isn't updated, or the delayed action is lost.
+
+## 2026-12-26 POS Trends report: last quarter, by month, compared July with one day of March
+- Problem: Reports → Trends set whole months against the same number of days before: 1 Jul–30 Sep against 31 Mar–30 Jun, March against 29–31 Jan, so the "before" months were wrong. PR #239 (to main).
+- Cause: `trends_data()` in riyeser/views/pos_more_reports.py (main) always went back (end − start + 1) days; months differ in length. Same bug as #235 in the Sales report.
+- Fix: `_before()` compares whole calendar months with as many whole months just before; other dates still by days. Test: tests/test_trends_compare_months.py (fakes `figures`, no company file).
+- Next time: grep for every "the period before" (`timedelta(days=days` / `days - 1`) when one report's comparison is fixed: the same rule is usually copied into the others.
