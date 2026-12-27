@@ -79,10 +79,11 @@ function draw(){if(!data)return;const now=Date.now()/1000-offset;
 function tick(){const d=new Date();$('#clock').textContent=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
   if(!data)return;const now=Date.now()/1000-offset;data.tickets.forEach(t=>{const e=document.querySelector(`[data-w="${t.id}"]`);if(!e)return;const w=t.waited+(now-data._at);
     e.textContent=mmss(w);const tk=e.closest('.tk');tk.classList.toggle('red',w>=data.red);tk.classList.toggle('amber',w>=data.amber&&w<data.red);});}
-async function load(){if(busy)return;busy=true;
+async function load(){if(busy)return;busy=true;const ask=st;
   try{const r=await fetch(U.t+(st?'?station='+st:''),{cache:'no-store',credentials:'same-origin'});
     if(r.status===401){location.href='{{ url_for('kds.pair') }}';return;}
     const d=await r.json();d._at=Date.now()/1000;offset=0;
+    if(ask&&!d.station&&st===ask){st='';tabs();}   // that station isn't on this screen any more: All
     const ids=new Set(d.tickets.map(t=>t.id));if(seen&&[...ids].some(i=>!seen.has(i)))beep();
     data=d;draw();seen=ids;$('#status').style.display='none';}
   catch(e){$('#status').style.display='block';}finally{busy=false;}}

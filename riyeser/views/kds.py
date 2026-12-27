@@ -244,16 +244,24 @@ def tickets(db, station=None, now=None):
     return out
 
 
+def _station(db, asked):
+    """The station a screen asks for, or None (all of them) when it no longer shows on kitchen screens: a tablet left
+    on a station that was switched off, or that only prints now, must not hide the orders."""
+    asked = int(asked) if asked and str(asked).isdigit() else None
+    return asked if asked and db.execute("SELECT 1 FROM pos_stations WHERE id=? AND active=1 AND output IN"
+                                         " ('screen','both')", (asked,)).fetchone() else None
+
+
 @bp.route("/tickets.json")
 def tickets_json():
     if not _allowed():
         return _deny()
     db = get_db()
-    st = request.args.get("station")
+    st = _station(db, request.args.get("station"))
     s = settings(db)
-    last = _last_bumped(db, int(st) if st and st.isdigit() else None)
-    return jsonify(ok=True, now=_now(), amber=s["amber"] * 60, red=s["red"] * 60,
-                   tickets=tickets(db, int(st) if st and st.isdigit() else None),
+    last = _last_bumped(db, st)
+    return jsonify(ok=True, now=_now(), amber=s["amber"] * 60, red=s["red"] * 60, station=st,
+                   tickets=tickets(db, st),
                    recall=dict(id=last["id"], label=last["label"]) if last else None)
 
 
@@ -306,8 +314,7 @@ def recall():
     db = get_db()
     d = request.get_json(silent=True) or {}
     write_txn(db)
-    st = d.get("station")
-    last = _last_bumped(db, int(st) if st and str(st).isdigit() else None)
+    last = _last_bumped(db, _station(db, d.get("station")))
     if not last:
         return jsonify(ok=False, error="Nothing to recall."), 404
     t = db.execute("SELECT * FROM kds_tickets WHERE id=?", (last["id"],)).fetchone()
