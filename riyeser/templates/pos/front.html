@@ -373,6 +373,8 @@ let sub=null,cart=[],cat=ITEMS.some(i=>i.fav)?'★':'All',orderId=null,otype=MOD
 // ---- promotions (the same rules as riyeser/pos_promos.py; the server's answer is the one that counts)
 let codes=[],wholePromo=null,priceSig=null,payAt=null,exch=null,basket=0,basketOff=0;  // basket: % off the whole sale (2.13.0)  // exch: an exchange's return (pos/_returns.html)
 const credit=()=>exch&&!billPart?exch.amount:0;
+// promotions go by the business's clock (Setup > Country and tax), which can differ from this PC's
+const BIZ_SHIFT=(Date.parse(({{ (biz_now or '')|tojson }}).replace(' ','T'))-Date.now())||0, bizNow=()=>new Date(Date.now()+BIZ_SHIFT);
 const p2=n=>String(n).padStart(2,'0'), ymd=d=>d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate()), hhmm=d=>p2(d.getHours())+':'+p2(d.getMinutes());
 function promoOn(p,now,cs){const day=ymd(now),hm=hhmm(now);if(p.start&&day<p.start)return false;if(p.end&&day>p.end)return false;
   if(p.days&&p.days.length&&!p.days.includes((now.getDay()+6)%7))return false;
@@ -392,7 +394,7 @@ function promoGroup(p,idx){let units=[];idx.forEach(i=>{const n=Math.floor(cart[
     if(!sets)return null;const pct=Math.min(Math.max(p.value||0,0),100)/100;
     for(let k=0;k<sets;k++){const ch=units.slice(k*size,(k+1)*size);ch.forEach(([e,i])=>used.add(i));ch.slice(buy).forEach(([e,i])=>{off[i]=(off[i]||0)+e*pct;});}}
   const res={};used.forEach(i=>{res[i]=Math.round(cart[i].qty*cart[i].price-(off[i]||0));});return res;}
-function reprice(){const now=payAt||new Date(),live=PROMOS.filter(p=>promoOn(p,now,codes));let sum=0;
+function reprice(){const now=payAt||bizNow(),live=PROMOS.filter(p=>promoOn(p,now,codes));let sum=0;
   cart.forEach(l=>{const it=BYID[l.id]||{},base=Math.round(l.qty*l.price);let t=Math.round(l.qty*l.price*(1-(l.disc||0)/100)),best=null;
     live.forEach(p=>{if((p.kind==='amount'&&p.scope==='sale')||p.qty_mode||!promoFits(p,l))return;
       const pt=Math.round(l.qty*promoUnit(p,l.price));
@@ -418,7 +420,7 @@ function reprice(){const now=payAt||new Date(),live=PROMOS.filter(p=>promoOn(p,n
   basketOff=0;const s2=cart.reduce((a,l)=>a+l._t,0);
   if(basket>0&&s2>0){const off=Math.round(s2*basket/100);let cum=0,given=0;
     cart.forEach(l=>{cum+=l._t;const sh=Math.floor(off*cum/s2)-given;given+=sh;l._t-=sh;});basketOff=off;}}
-function priced(){const sig=cart.map(l=>l.id+'|'+l.qty+'|'+l.price+'|'+(l.disc||0)).join(';')+'#'+codes.join(',')+'#'+hhmm(payAt||new Date())+'#'+basket;
+function priced(){const sig=cart.map(l=>l.id+'|'+l.qty+'|'+l.price+'|'+(l.disc||0)).join(';')+'#'+codes.join(',')+'#'+hhmm(payAt||bizNow())+'#'+basket;
   if(sig!==priceSig){reprice();priceSig=sig;}}
 const lt=l=>{priced();return l._t===undefined?Math.round(l.qty*l.price*(1-(l.disc||0)/100)):l._t;}, cartTotal=()=>cart.reduce((s,l)=>s+lt(l),0);
 const own=l=>{priced();return l._own===undefined?lt(l):l._own;};   // before its share of an amount off the whole sale
@@ -537,7 +539,7 @@ async function post(url,body){let r;try{r=await fetch(url,{method:'POST',headers
 // payment
 function openPay(){method=null;tend=0;cardEdit=false;$$('#methods button').forEach(b=>b.classList.remove('on'));$('#cashArea').hidden=true;$('#cardArea').hidden=true;$('#payErr').textContent='';
   if(!checkout)checkout=newRef();
-  if(!payAt)payAt=new Date();
+  if(!payAt)payAt=bizNow();
   const t=total();$('#due').textContent=fmt(Math.max(0,t-credit()));$('#dueGst').textContent=fmt(gstOf());cardAmt=leftToPay();
   const lb=billPart?label()+' · '+billPart.label:label();$('#payTag').textContent=lb;$('#payTag').style.display=lb?'':'none';
   if(billPart){const pl=billPart.lines,mine=pl?cart.filter(l=>pl[l.uid]>0):[];
@@ -583,7 +585,7 @@ async function payCard(){$('#payErr').textContent='';const amt=cardAmt,t=till();
 async function complete(){$('#complete').disabled=true;
   const tl=till(),left=leftToPay();
   const tenders=paid.map(p=>({method:'card',amount:p.amount,txn_id:p.txn_id})).concat(credits.map(c=>({method:'credit',code:c.code,amount:c.amount})));if(left>0||(method==='cash'&&tend>0&&!paid.length))tenders.push({method:'cash',tendered:tend});
-  const at=payAt||new Date();
+  const at=payAt||bizNow();
   const body={order_id:orderId,order_type:otype,table_no:table,customer_id:cust,method:paid.length?'card':method,tenders,checkout_ref:checkout,till_id:tl,
     lines:cart.map(l=>({item_id:l.id,qty:l.qty,discount_pct:l.disc,note:l.note})),basket_discount_pct:basket,promo_codes:codes,promo_at:ymd(at)+' '+hhmm(at),expect_total:billPart?null:total()};
   if(exch&&!billPart){const {sale_id,lines,restock,approval_id,reason}=exch;body.exchange={sale_id,lines,restock,approval_id,reason};if(!tenders.length)body.method='cash';}
@@ -823,7 +825,7 @@ if($('#basketBtn')){$('#basketBtn').onclick=()=>{if(!cart.length){toast('Add ite
 if($('#promoBtn')){$('#promoBtn').onclick=()=>{$('#codeIn').value='';$('#codeErr').textContent='';drawCodes();show('#mPromo',true);setTimeout(()=>$('#codeIn').focus(),50);};
   const useCode=()=>{const c=$('#codeIn').value.replace(/\s+/g,'').toUpperCase();if(!c)return;const p=PROMOS.find(x=>x.code===c);
     if(!p){$('#codeErr').textContent='No promotion uses that code.';return;}
-    if(!promoOn(p,new Date(),[c])){$('#codeErr').textContent=p.name+' isn\'t running right now.';return;}
+    if(!promoOn(p,bizNow(),[c])){$('#codeErr').textContent=p.name+' isn\'t running right now.';return;}
     if(!codes.includes(c))codes.push(c);show('#mPromo',false);draw();toast(p.name+' added');};
   $('#codeGo').onclick=useCode;$('#codeIn').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();useCode();}});
   $('#codeList').addEventListener('click',e=>{const b=e.target.closest('[data-uncode]');if(!b)return;codes=codes.filter(c=>c!==b.dataset.uncode);drawCodes();draw();});}

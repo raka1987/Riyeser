@@ -12,7 +12,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, abort, g, current_app
 
 from ..countries import request_money
-from ..biz_time import today_iso as _biz_today, stamp as _biz_stamp
+from ..biz_time import today_iso as _biz_today, stamp as _biz_stamp, now as _biz_now
 from ..db import get_db, linked, round_cents, audit, to_cents, write_txn
 from ..ledger import tax_word
 from ..ledger import save_document, record_payment, void_payment, void_document, post_entry, stock_in, tax_code, \
@@ -914,7 +914,7 @@ def register():
                            walk_in=WALK_IN, methods=METHODS, mode=mode, features=sorted(features),
                            tills=tills, shifts=shifts, floats=floats, card_payments=card_ctx(db),
                            scanner=PP.scanner_settings(db), can_add_products=perms.can("stock", perms.EDIT),
-                           promos=pos_promos.active_promotions(db), floor=floor(db) if mode == "restaurant" else [],
+                           promos=pos_promos.active_promotions(db), biz_now=_biz_stamp(db), floor=floor(db) if mode == "restaurant" else [],
                            can_setup=perms.can("setup", perms.FULL), **approval_ctx(db))
 
 
@@ -1108,7 +1108,7 @@ def _order_json(db, o):
     from ..categories import parent_of   # a promotion on a main category covers its sub-categories too
     for c in cart:
         c["category_parent"] = parent_of(db, c["category"]) if c["category"] else None
-    total = sum(x["total"] for x in pos_promos.price(pos_promos.active_promotions(db), cart)[0])
+    total = sum(x["total"] for x in pos_promos.price(pos_promos.active_promotions(db), cart, _biz_now(db))[0])
     bill = None
     if o["status"] == "billing":
         from .pos_tables import bill_json
@@ -1328,14 +1328,14 @@ def build_sale_lines(db, raw):
     return lines
 
 
-def promo_time(at):
-    """When the till worked out the sale's promotions (it sends the minute payment started), so a happy hour that
-    ends while the customer is paying still counts. Only a time within the last 15 minutes is believed."""
+def promo_time(db, at):
+    """When the till worked out the sale's promotions (it sends the minute payment started, in business time), so a
+    happy hour that ends while the customer is paying still counts. Only a time within the last 15 minutes is believed."""
     try:
         t = datetime.strptime(str(at), "%Y-%m-%d %H:%M")
     except (ValueError, TypeError):
         return None
-    return t if timedelta(minutes=-2) <= datetime.now() - t <= timedelta(minutes=15) else None
+    return t if timedelta(minutes=-2) <= _biz_now(db) - t <= timedelta(minutes=15) else None
 
 
 class ApprovalNeeded(PostingError):
@@ -1359,7 +1359,7 @@ def cart_discount(db, raw, user=None):
     lines = build_sale_lines(db, raw.get("lines"))
     till = valid_till(db, raw.get("till_id"))
     loc = till_location(db, till)
-    used = pos_promos.apply(db, lines, raw.get("promo_codes") or (), promo_time(raw.get("promo_at")))
+    used = pos_promos.apply(db, lines, raw.get("promo_codes") or (), promo_time(db, raw.get("promo_at")))
     basket = PD.clean_pct(raw.get("basket_discount_pct"))
     PD.apply_basket(lines, basket)
     ev = PD.evaluate(lines)

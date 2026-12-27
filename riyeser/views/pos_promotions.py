@@ -2,7 +2,7 @@
 sale out are in riyeser/pos_promos.py."""
 import json
 import re
-from datetime import date, datetime
+from datetime import date
 
 from flask import render_template, request, redirect, url_for, flash
 
@@ -196,7 +196,8 @@ def promotions():
         return _save()
     rows = db.execute("SELECT p.*, i.name item_name FROM pos_promotions p LEFT JOIN items i ON i.id=p.item_id"
                       " ORDER BY p.active DESC, p.id DESC").fetchall()
-    now = datetime.now()
+    from ..biz_time import now as biz_now
+    now = biz_now(db)   # the business's clock, as the till uses
     listed = []
     tg = PR.targets_of(db, [r["id"] for r in rows])
     names = {r["id"]: r["name"] for r in db.execute("SELECT id, name FROM items WHERE parent_id IS NULL")}
