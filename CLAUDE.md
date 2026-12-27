@@ -8,6 +8,12 @@ If a decision here changes, update this file **in the same pull request**.
   fresh, and branch from it. Other chats merge into it during the day.
 - Never change the live site, the live Supabase project or billing without the owner's OK, and try database changes on
   a copy (or with PayPal in practice mode) first. Work goes in as a pull request for the owner to merge.
+- **Hand over pull requests that merge cleanly** (owner, 7 Dec 2026). Just before you open a pull request, and again
+  whenever you come back to one that's still open, merge the newest base branch into yours (`git fetch origin` then
+  `git merge origin/<base>`, never a rebase or force-push), fix any clashes keeping both sides' work, re-run the tests
+  for the files involved and push. Its `mergeable_state` must not be `dirty`. When a version number clashes, take the
+  next one after the base's (the base's may already be released). A stack of pull requests (each based on the one
+  before) is merged top first, so each lands in the one below it.
 - Check open pull requests before starting on prices, billing or the pricing page, so two chats don't change the same
   thing.
 
