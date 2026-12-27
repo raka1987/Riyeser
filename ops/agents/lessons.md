@@ -49,3 +49,9 @@ Every problem an agent fixed: what it was, why it happened, the fix, and what to
 - Cause: website/team/support-chat.js `tick()` put off reopening the request while something was being written, but still saved `status = 'done'`, so later checks no longer saw the change.
 - Fix: while it waits, it doesn't save the new status, so each check asks again and the request reopens once the box is empty. Test: team/test/support-chat-test.js ("resolved while I type").
 - Next time: when code delays acting on a change ("not now, the user is busy"), check the "already seen it" state isn't updated, or the delayed action is lost.
+
+## 2026-12-27 Customer portal: My Apps counted people an app was switched off for
+- Problem: on riyeser.com/account, My Apps' "People using it" counted everyone for Invoices and POS, even someone the owner had switched an app off for, until the Team tab had been opened.
+- Cause: website/team/team.js `drawPortal()` loaded who has which app (`ptLoadTeam`) only on the Team tab; `ptHas()` reads "not loaded" as "every app".
+- Fix: owners and admins load it on My Apps too, then the page redraws. Test: team/test/portal-test.js ("People using it … on a fresh load").
+- Next time: when a helper treats missing data as "everything allowed", check every screen that uses it loads the data first.

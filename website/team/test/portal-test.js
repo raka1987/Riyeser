@@ -23,6 +23,13 @@ const BASE = process.env.LINK_BASE || 'http://127.0.0.1:8090';
       assert.deepEqual(await p.$$eval('.pt-pend .pt-chip', (c) => c.map((x) => `${x.textContent}:${x.getAttribute('aria-pressed')}`)), ['Invoices:true', 'POS:false']); });
     await check('Team: switch an app off for a person', async () => { const p = await open('/link/?demo#team'); const sel = '[data-acc="u-sam"][data-mod="pos"]';
       assert.equal(await p.getAttribute(sel, 'aria-pressed'), 'true'); await p.click(sel); await p.waitForTimeout(1000); assert.equal(await p.getAttribute(sel, 'aria-pressed'), 'false'); });
+    // An app switched off for someone: My Apps counted them anyway until the Team tab had been opened (who has which
+    // app was only loaded there). Clearing the loaded access is what a fresh page load has.
+    await check('My Apps: People using it leaves out someone an app was switched off for, on a fresh load', async () => { const p = await open('/link/?demo#team');
+      const users = () => p.$$eval('.pt-app', (a) => a.map((x) => `${x.dataset.app}:${x.querySelector('.pt-stats div:nth-child(2) b').textContent}`));
+      const n = await p.$$eval('.pt-tbl tbody tr:not(.pt-pend)', (r) => r.length); await p.click('[data-acc="u-sam"][data-mod="pos"]'); await p.waitForTimeout(1000);
+      await p.evaluate(() => { window.RiyeserTeam.state.ptAccess = undefined; window.RiyeserTeam.state.ptInvites = undefined; location.hash = 'apps'; }); await p.waitForTimeout(1000);
+      const got = await users(); assert.deepEqual(got, [`invoices:${n}`, `pos:${n - 1}`], JSON.stringify(got)); });
     await check('Billing: search, filter and receipt; no refund button on each payment', async () => { const p = await open('/link/?demo&billing#billing');
       assert.equal(await p.$$eval('#ptpays tr', (r) => r.length), 6); await p.fill('#ptq', 'pos'); await p.waitForTimeout(200); assert.equal(await p.$$eval('#ptpays tr', (r) => r.length), 3);
       await p.fill('#ptq', ''); await p.click('[data-pf=inv]'); await p.waitForTimeout(300); assert.equal(await p.$$eval('#ptpays tr', (r) => r.length), 1);

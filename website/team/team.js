@@ -1377,7 +1377,8 @@
     const me = S.people.find((p) => p.user_id === S.user.id) || {}; const solo = t.kind === 'personal'; const team = !solo || S.people.length > 1 || S.requests.length > 0;
     const tabs = PT_TABS.filter((x) => ptCan(x[3])); const label = (tabs.find((x) => x[0] === tab) || tabs[0])[1];
     document.title = `${label} · Riyeser`;
-    if (tab === 'team' && S.ptAccess === undefined) { S.ptAccess = null; ptLoadTeam().then(() => { if (S.home && ptTab() === 'team') drawPortal(false); }); }
+    // My Apps' "People using it" needs who has which app too (owners and admins can read it)
+    if ((tab === 'team' || (tab === 'apps' && admin)) && S.ptAccess === undefined) { S.ptAccess = null; ptLoadTeam().then(() => { if (S.home && ptTab() === tab) drawPortal(false); }); }
     if (tab === 'codes' && S.ptInvites === undefined) { S.ptInvites = null; ptLoadTeam().then(() => { if (S.home && ptTab() === 'codes') drawPortal(false); }); }
     const badge = { team: admin ? S.requests.length : 0, support: (S.tickets || []).reduce((a, x) => a + Number(x.unread || 0), 0) };
     $app.className = 'acct home ptl'; if (top) window.scrollTo(0, 0);
