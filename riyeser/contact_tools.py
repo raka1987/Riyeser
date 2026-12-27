@@ -62,6 +62,7 @@ def parse(text, kind, db):
     text = text.lstrip("﻿")
     try:
         dialect = csv.Sniffer().sniff(text[:4096], delimiters=",;\t")
+        dialect.doublequote = True   # "" in quotes is one " (a 1/2" bolt); the sniffer misses it
     except csv.Error:
         dialect = csv.excel
     reader = csv.reader(io.StringIO(text), dialect)

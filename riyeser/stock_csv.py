@@ -73,6 +73,7 @@ def read(text):
         raise ValueError("The file is empty.")
     try:
         dialect = csv.Sniffer().sniff(text.splitlines()[0], delimiters=",;\t")
+        dialect.doublequote = True   # "" in quotes is one " (a 1/2" bolt); the sniffer misses it
     except csv.Error:
         dialect = csv.excel
     rd = csv.reader(io.StringIO(text), dialect)
