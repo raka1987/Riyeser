@@ -5,6 +5,7 @@ any size, for shelf labels, product labels and slips.
     svg("9300000000017")  -> EAN-13 when the text is a valid 13-number barcode, else Code 128
     new_ean13(7)          -> an in-store EAN-13 for item 7 (the 20-29 range is kept for a shop's own numbers)
 """
+from html import escape
 
 # Code 128: the bar and space widths of each symbol value (0-102), the three starts (103-105) and stop (106)
 CODE128 = (
@@ -110,5 +111,5 @@ def svg(text, height=40, quiet=10, cls="bc"):
         else:
             x += 1
     return (f'<svg class="{cls}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" '
-            f'preserveAspectRatio="none" shape-rendering="crispEdges" role="img" aria-label="Barcode {text}">'
+            f'preserveAspectRatio="none" shape-rendering="crispEdges" role="img" aria-label="Barcode {escape(str(text))}">'
             f'<rect width="{width}" height="{height}" fill="#fff"/><g fill="#000">{"".join(rects)}</g></svg>')

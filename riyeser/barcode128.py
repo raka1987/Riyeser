@@ -5,6 +5,7 @@ or an exchange. Every USB barcode scanner reads Code 128. Code set B (letters an
     svg("INV00012")     -> an <svg> for the printed (HTML) receipt
 Printers that take ESC/POS draw the barcode themselves (riyeser/drawer.py, GS k).
 """
+from html import escape
 
 # The 107 Code 128 symbols as bar/space widths (b s b s b s), value 0..106; 106 is the stop (with its final bar).
 _PATTERNS = (
@@ -48,5 +49,5 @@ def svg(text, height=40, module=1.0, colour="#000"):
         x += w * module
     width = x + QUIET * module
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width:g} {height}" width="{width:g}" '
-            f'height="{height}" role="img" aria-label="Barcode {text}" fill="{colour}" '
+            f'height="{height}" role="img" aria-label="Barcode {escape(str(text))}" fill="{colour}" '
             f'shape-rendering="crispEdges">{"".join(bars)}</svg>')
