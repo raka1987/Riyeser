@@ -30,6 +30,15 @@ const BASE = process.env.LINK_BASE || 'http://127.0.0.1:8090';
       const n = await p.$$eval('.pt-tbl tbody tr:not(.pt-pend)', (r) => r.length); await p.click('[data-acc="u-sam"][data-mod="pos"]'); await p.waitForTimeout(1000);
       await p.evaluate(() => { window.RiyeserTeam.state.ptAccess = undefined; window.RiyeserTeam.state.ptInvites = undefined; location.hash = 'apps'; }); await p.waitForTimeout(1000);
       const got = await users(); assert.deepEqual(got, [`invoices:${n}`, `pos:${n - 1}`], JSON.stringify(got)); });
+    // A trial works to the end of its last day, when the server says days_left 0: My Apps said "0 days left" and "ends in
+    // 0 days" then, as if it had ended, and "1 days left" the day before.
+    await check('My Apps: a trial\'s last day says today, and one day left says 1 day', async () => { const p = await open('/link/?demo#team');
+      await p.evaluate(() => { const te = new Date().toISOString().slice(0, 10); window.RiyeserTeam.state.homeProducts = [{ module: 'invoices', name: 'Invoices', status: 'trial', active: true, trial_ends: te, days_left: 0 },
+        { module: 'pos', name: 'POS', status: 'trial', active: true, trial_ends: te, days_left: 1 }]; location.hash = 'apps'; }); await p.waitForTimeout(800);
+      const app = (m) => p.$eval(`.pt-app[data-app=${m}]`, (a) => `${a.querySelector('.pt-line').textContent} | ${a.querySelector('.pt-stats b').textContent}`);
+      const inv = await app('invoices'); const pos = await app('pos'); const needs = await p.$$eval('.pt-need b', (b) => b.map((x) => x.textContent));
+      assert.ok(!/\b0 days?\b/.test(inv) && /today/i.test(inv), inv); assert.ok(!/1 days/.test(pos) && /1 day left/.test(pos), pos);
+      assert.ok(needs.includes('Invoices: free trial ends today'), JSON.stringify(needs)); assert.ok(needs.includes('POS: free trial ends in 1 day'), JSON.stringify(needs)); });
     await check('Billing: search, filter and receipt; no refund button on each payment', async () => { const p = await open('/link/?demo&billing#billing');
       assert.equal(await p.$$eval('#ptpays tr', (r) => r.length), 6); await p.fill('#ptq', 'pos'); await p.waitForTimeout(200); assert.equal(await p.$$eval('#ptpays tr', (r) => r.length), 3);
       await p.fill('#ptq', ''); await p.click('[data-pf=inv]'); await p.waitForTimeout(300); assert.equal(await p.$$eval('#ptpays tr', (r) => r.length), 1);

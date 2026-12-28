@@ -55,3 +55,9 @@ Every problem an agent fixed: what it was, why it happened, the fix, and what to
 - Cause: website/team/team.js `drawPortal()` loaded who has which app (`ptLoadTeam`) only on the Team tab; `ptHas()` reads "not loaded" as "every app".
 - Fix: owners and admins load it on My Apps too, then the page redraws. Test: team/test/portal-test.js ("People using it … on a fresh load").
 - Next time: when a helper treats missing data as "everything allowed", check every screen that uses it loads the data first.
+
+## 2026-12-28 Customer portal: a trial's last day said "0 days left"
+- Problem: on riyeser.com/account, My Apps said "Free trial: 0 days left", "0 days left" and "free trial ends in 0 days" on a trial's last day, as if it had ended; the day before, the Status tile said "1 days left".
+- Cause: website/team/team.js printed `days_left` as a plain count, but `module_state` gives 0 on the last day, while the trial still works (`trial_ends >= current_date`).
+- Fix: `ptLeft()` says "1 day left" / "Last day today", the trial line says "today is the last day", and Needs you says "ends today" (as HQ already did). Test: team/test/portal-test.js ("a trial's last day says today").
+- Next time: when a screen shows a server's "days left", check what the server sends on the last day (0 or 1) and how 0 and 1 read.

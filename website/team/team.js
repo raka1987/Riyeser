@@ -1214,12 +1214,14 @@
   // account starts that product's 30-day free trial for the business, once (activate_product); this lists where each stands.
   function productLine(p) {
     const st = p.status;
-    if (st === 'trial') return `Free trial: ${p.days_left === 1 ? '1 day' : (p.days_left || 0) + ' days'} left${p.trial_ends ? ` (ends ${esc(longDay(p.trial_ends))})` : ''}.`;
+    if (st === 'trial') return p.days_left > 0 ? `Free trial: ${ptLeft(p.days_left)}${p.trial_ends ? ` (ends ${esc(longDay(p.trial_ends))})` : ''}.` : 'Free trial: today is the last day.';
     if (st === 'active') return p.paid_until ? `Paid until ${esc(longDay(p.paid_until))}.` : 'On.';
     if (st === 'cancelled') return p.active && p.paid_until ? `Cancelled. Works until ${esc(longDay(p.paid_until))}.` : 'Cancelled.';
     if (st === 'ended') return 'Free trial ended. Your records are kept.';
     return 'Download it, then log in to it with this account: that starts your 30-day free trial. No card needed.';
   }
+  // A trial works to the end of its last day, when days_left is 0 (module_state): that day says so, not "0 days left".
+  const ptLeft = (n) => (n > 1 ? `${n} days left` : n === 1 ? '1 day left' : 'Last day today');
   // ------------------------------------------------------------------ the customer portal (owner, 9 Dec 2026)
   // "Customer portal … clean, customers like the interface": the signed-in home is a portal with a side menu, opening on
   // My Apps. Tabs (the address's #part): My Apps · Team · Billing · Access codes · Support · Account. Everything is the
@@ -1254,12 +1256,12 @@
       const users = S.people.filter((x) => ptHas(x, p.module)).length;
       return `<article class="pt-app" style="--acc:${a.color}" data-app="${esc(p.module)}"><div class="pt-apph">${a.icon !== 'grid' ? `<img src="/assets/icons/${a.icon}.svg" alt="" width="52" height="52">` : ''}<div><h2>${esc(a.name)}</h2><span>${esc(a.text)}</span></div><span class="pl ${cls}">${st}</span></div>
         <p class="pt-line">${productLine(p)}</p>
-        <div class="pt-stats"><div><small>Status</small><b>${p.status === 'trial' ? `${p.days_left || 0} days left` : st}</b></div><div><small>People using it</small><b>${users}</b></div><div><small>${p.status === 'active' ? 'Paid until' : 'Trial ends'}</small><b>${p.status === 'active' && p.paid_until ? esc(shortDay(p.paid_until)) : p.trial_ends ? esc(shortDay(p.trial_ends)) : '—'}</b></div></div>
+        <div class="pt-stats"><div><small>Status</small><b>${p.status === 'trial' ? ptLeft(p.days_left || 0) : st}</b></div><div><small>People using it</small><b>${users}</b></div><div><small>${p.status === 'active' ? 'Paid until' : 'Trial ends'}</small><b>${p.status === 'active' && p.paid_until ? esc(shortDay(p.paid_until)) : p.trial_ends ? esc(shortDay(p.trial_ends)) : '—'}</b></div></div>
         <div class="pt-btns">${a.open ? `<a class="btn p acc" href="${a.open}?ws=${encodeURIComponent(S.team.id)}">Open ${esc(a.name)}</a>` : ''}${a.cc && canMgmt() ? `<button type="button" class="btn p acc" data-pt-cc="${esc(a.cc)}">Open ${esc(a.name)} online</button>` : ''}${a.file ? `<a class="btn${a.open || (a.cc && canMgmt()) ? '' : ' p acc'}" href="${REL}${a.file}">${win ? 'Download for Windows' : 'Windows download'}</a>` : ''}${a.page ? `<a class="pt-more" href="${a.page}">What it does</a>` : ''}</div>
 </article>`; }).join('');
     const needs = [];
     if (admin && S.requests.length) needs.push(['team', `${S.requests.length} ${S.requests.length === 1 ? 'person wants' : 'people want'} to join`, S.requests.map((r) => r.display_name).slice(0, 3).join(', '), 'Review']);
-    (list || []).filter((p) => p.status === 'trial' && p.days_left <= 7).forEach((p) => needs.push(['apps', `${(PT_APPS[p.module] || p).name}: free trial ends in ${p.days_left} ${p.days_left === 1 ? 'day' : 'days'}`, 'Your records are kept either way.', owner ? 'See billing' : '']));
+    (list || []).filter((p) => p.status === 'trial' && p.days_left <= 7).forEach((p) => needs.push(['apps', `${(PT_APPS[p.module] || p).name}: free trial ends ${p.days_left > 0 ? `in ${p.days_left} ${p.days_left === 1 ? 'day' : 'days'}` : 'today'}`, 'Your records are kept either way.', owner ? 'See billing' : '']));
     const due = owner && S.billing ? (S.billing.orders || []).filter((o) => o.method === 'bank' && !['paid', 'void'].includes(o.status)) : [];
     due.forEach((o) => needs.push(['billing', `Invoice ${o.ref} is waiting to be paid`, `${money(o.total)} · due ${shortDay(o.due_date)}`, 'View']));
     const unread = (S.tickets || []).filter((t) => Number(t.unread)); unread.forEach((t) => needs.push(['support', `New reply: ${t.subject}`, t.ref, 'Read']));
