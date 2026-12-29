@@ -61,3 +61,9 @@ Every problem an agent fixed: what it was, why it happened, the fix, and what to
 - Cause: website/team/team.js printed `days_left` as a plain count, but `module_state` gives 0 on the last day, while the trial still works (`trial_ends >= current_date`).
 - Fix: `ptLeft()` says "1 day left" / "Last day today", the trial line says "today is the last day", and Needs you says "ends today" (as HQ already did). Test: team/test/portal-test.js ("a trial's last day says today").
 - Next time: when a screen shows a server's "days left", check what the server sends on the last day (0 or 1) and how 0 and 1 read.
+
+## 2026-12-29 Log in on a phone: "Forgot password?" and the other text buttons were too small to tap
+- Problem: on riyeser.com/account at phone width, "Forgot password?", "Have a join code from a business?", "Log in" (on Create account) and "Contact Riyeser support" were 17 px tall; website/test-site-audit.js failed account/index.html.
+- Cause: website/team/team.css `.linkbtn` has `padding: 0`, so a text button is only as tall as its line of text.
+- Fix: `.alt .linkbtn { min-height: 24px; }` (WCAG 2.2 target size). Test: team/test/login-tap-targets-test.js (320 and 390 px).
+- Next time: run `node website/test-site-audit.js` first: it is the site's own release gate and names failing pages directly.
