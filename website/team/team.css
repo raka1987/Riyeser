@@ -300,6 +300,8 @@ html.oncall #app { padding-top: 56px; } /* the call pill sits above the page, so
 
 .linkbtn { border: 0; background: none; padding: 0; color: var(--acc-text); font-weight: 600; cursor: pointer; text-align: left; }
 .linkbtn:hover { text-decoration: underline; }
+/* Log in / Create account: "Forgot password?" and the others are easy to tap on a phone (WCAG 2.2: at least 24 px) */
+.alt .linkbtn { min-height: 24px; }
 
 /* the conversation */
 .main { grid-area: main; background: var(--card); display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
