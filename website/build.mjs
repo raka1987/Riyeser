@@ -123,7 +123,7 @@ const ic = (k) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" s
 // The stylesheet's address changes whenever it does, so a browser or Cloudflare never pairs new pages with an old copy
 // (9 Dec 2026: phones showed the new home with the old stylesheet, and its icons filled the screen).
 const SITE_CSS_V = createHash('sha256').update(readFileSync(join(ROOT, 'assets', 'site-new.css'))).digest('hex').slice(0, 8);
-const shell = ({ path, title, description, body, home = false, active = '' }) => {
+const shell = ({ path, title, description, body, home = false, active = '', image = 'inv/dashboard.webp' }) => {
   const up = SUBFOLDER ? BASE : '../'.repeat(path.split('/').length - 1);
   const ON = available();
   const nav = [...ON.map((p) => [`${up}products/${p.id}.html`, p.name, p.id]), [`${up}pricing.html`, 'Pricing', 'pricing']];
@@ -135,7 +135,7 @@ const shell = ({ path, title, description, body, home = false, active = '' }) =>
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
 <link rel="canonical" href="${SITE}/${path.replace(/(^|\/)index\.html$/, '$1')}">
-<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(description)}"><meta property="og:image" content="${SITE}/assets/inv/dashboard.webp">
+<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(description)}"><meta property="og:image" content="${SITE}/assets/${image}">
 ${home ? verifyTags() : ''}${iconLinks(up)}
 <link rel="stylesheet" href="${up}assets/site-new.css?v=${SITE_CSS_V}">
 </head>
@@ -226,7 +226,8 @@ page({ path: 'index.html', home: true, title: `Riyeser: ${available().map((p) =>
   <div class="ncta"><a class="btn p big rnd" href="${up}${SIGNUP}">Start free</a><a class="btn big rnd" href="${up}${SIGNIN}">Log in</a></div></div></section>` });
 
 // A page per available product, in its colour, with a section menu and the other products at the end.
-for (const p of available()) page({ path: `products/${p.id}.html`, active: p.id, title: `Riyeser ${p.name}: ${p.tagline.replace(/\.$/, '')}`,
+// a shared link to a product shows its own first screenshot, not Invoices' (30 Dec 2026: POS showed the Invoices dashboard)
+for (const p of available()) page({ path: `products/${p.id}.html`, active: p.id, image: p.shots[0][0], title: `Riyeser ${p.name}: ${p.tagline.replace(/\.$/, '')}`,
   description: `${p.blurb} ${priceSummary(p)}, free for ${TRIAL}.`,
   body: (up) => `<div style="${acc(p)}"><section class="hero prodhero"><div class="wrap split">
   <div class="htxt"><span class="eyebrow">${appIcon(p, up, 22)} Riyeser ${esc(p.name)} · ${esc(p.kicker || '')}</span>
