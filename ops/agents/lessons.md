@@ -67,3 +67,9 @@ Every problem an agent fixed: what it was, why it happened, the fix, and what to
 - Cause: website/team/team.css `.linkbtn` has `padding: 0`, so a text button is only as tall as its line of text.
 - Fix: `.alt .linkbtn { min-height: 24px; }` (WCAG 2.2 target size). Test: team/test/login-tap-targets-test.js (320 and 390 px).
 - Next time: run `node website/test-site-audit.js` first: it is the site's own release gate and names failing pages directly.
+
+## 2026-12-30 POS page: a shared link showed the Invoices screenshot
+- Problem: sharing riyeser.com/products/pos.html (Facebook, WhatsApp, LinkedIn, Messages) showed the Invoices dashboard as its preview picture.
+- Cause: website/build.mjs `shell()` wrote one fixed og:image (`assets/inv/dashboard.webp`) on every page, from when Invoices was the only product.
+- Fix: `shell()` takes `image`; each product page passes its first screenshot (`shots[0]`). Test: team/test/share-preview-test.js.
+- Next time: when a second product is added to a one-product site, grep build.mjs for the first product's files (`inv/`) hard-coded in shared parts.
