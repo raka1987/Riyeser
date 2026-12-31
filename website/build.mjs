@@ -242,9 +242,10 @@ for (const p of available()) page({ path: `products/${p.id}.html`, active: p.id,
   ${available().filter((x) => x !== p).map((x) => `<a class="also" style="${acc(x)}" href="${up}products/${x.id}.html">${appIcon(x, up, 40)}<span><small>Also from Riyeser</small><b>${esc(x.name)}</b> ${esc(x.tagline)}</span><span class="price">${usd(x.price)}<small>${per(x)}</small></span>${ic('arrow')}</a>`).join('')}</div></section>
   <section class="sec soft" id="faq"><div class="wrap"><div class="shead"><h2>Questions</h2></div>${faqHtml()}</div></section>${band(up)}</div>` });
 
+// the price cards' H3s sit under a heading only screen readers see (31 Dec 2026: H1 went straight to H3)
 page({ path: 'pricing.html', active: 'pricing', title: 'Pricing — Riyeser', description: `Riyeser pricing: ${available().map((p) => `${p.name} ${priceSummary(p)}`).join(', ')}. Free for ${TRIAL}, no card.`,
   body: (up) => `<section class="hero slim"><div class="wrap"><h1>Simple pricing</h1><p class="lead">One price per product, in US dollars, wherever you are. Every product is free for ${TRIAL}, with no card needed.</p></div></section>
-  <section class="sec" style="padding-top:0"><div class="wrap">${plans(up)}
+  <section class="sec" style="padding-top:0"><div class="wrap"><h2 class="vh">Products and prices</h2>${plans(up)}
   <p class="fine" style="text-align:center;margin-top:24px">Prices in US dollars a month: Invoices per business, POS per terminal. Use one or both. More products are on the way.</p></div></section>
   <section class="sec soft"><div class="wrap"><div class="shead"><h2>Questions</h2></div>${faqHtml()}</div></section>${band(up)}` });
 

@@ -73,3 +73,9 @@ Every problem an agent fixed: what it was, why it happened, the fix, and what to
 - Cause: website/build.mjs `shell()` wrote one fixed og:image (`assets/inv/dashboard.webp`) on every page, from when Invoices was the only product.
 - Fix: `shell()` takes `image`; each product page passes its first screenshot (`shots[0]`). Test: team/test/share-preview-test.js.
 - Next time: when a second product is added to a one-product site, grep build.mjs for the first product's files (`inv/`) hard-coded in shared parts.
+
+## 2026-12-31 Pricing page: the price cards' headings sat under nothing
+- Problem: riyeser.com/pricing.html went from its H1 "Simple pricing" straight to H3 "Invoices" / "POS", so a screen reader's list of headings showed the products under no section; team/test/a11y-test.js flagged it.
+- Cause: website/build.mjs `planCard()` uses H3 because the product pages put it under an H2 "Pricing"; the pricing page put the same cards right under the H1.
+- Fix: a heading only screen readers see (`<h2 class="vh">Products and prices</h2>`, `.vh` in site-new.css); the page looks the same (screenshots identical). Test: team/test/heading-order-test.js.
+- Next time: when a shared card or block has its own heading, check every page that uses it has the level above it; run a11y-test.js and read past its failures for the old, deleted pages.
