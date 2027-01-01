@@ -79,3 +79,9 @@ Every problem an agent fixed: what it was, why it happened, the fix, and what to
 - Cause: website/build.mjs `planCard()` uses H3 because the product pages put it under an H2 "Pricing"; the pricing page put the same cards right under the H1.
 - Fix: a heading only screen readers see (`<h2 class="vh">Products and prices</h2>`, `.vh` in site-new.css); the page looks the same (screenshots identical). Test: team/test/heading-order-test.js.
 - Next time: when a shared card or block has its own heading, check every page that uses it has the level above it; run a11y-test.js and read past its failures for the old, deleted pages.
+
+## 2027-01-01 POS Today screen: "0 sales today" right after a sale (main, PR #246)
+- Problem: the POS back office's Today screen showed $0.00 / "0 sales today" after a sale when the business's time zone (Setup > Country and tax) was on a different date from the PC's clock.
+- Cause: riyeser/views/today.py `today_data()` used `g.get("today") or date.today()` (the PC's date); the till dates sales with `biz_time.today_iso(db)`. `g.today` is read in several views but never set.
+- Fix: Today uses `biz_time.today_iso(db)`. Test: tests/test_today_business_clock.py (TZ=UTC, a zone on another date). Other readers (core overview, crm, timeline, follow_ups) left: riyeser/__init__.py is held by an open PR.
+- Next time: grep `date.today()` in any screen that shows POS figures: it must match `biz_time`. This sandbox has no `fpdf`; put a stub `fpdf` package on PYTHONPATH (scratchpad, not committed) to run the app's tests.
