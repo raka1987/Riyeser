@@ -37,7 +37,8 @@ def follow_ups_due(db, day, limit=20):
 
 
 def today_data(db):
-    day = g.get("today") or date.today().isoformat()
+    from ..biz_time import today_iso
+    day = g.get("today") or today_iso(db)   # the business's date, as the till dates its sales
     d = date.fromisoformat(day)
     monday = (d - timedelta(days=d.weekday())).isoformat()
     f = features()
