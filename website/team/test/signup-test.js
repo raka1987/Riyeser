@@ -47,8 +47,9 @@ const BASE = process.env.LINK_BASE || 'http://127.0.0.1:8090';
     && !labels.some((l) => /mobile|phone|tax|abn|business name|card number|confirm/i.test(l)), 'A01: no phone, tax, address, business name, card or second password');
   check(['Full name', 'Email address', 'Password', 'Country'].every((l) => labels.includes(l)), 'A01: name, email, password, country');
   check(!(await pg.$('#gf [name=plan]')), 'no plan to choose at sign-up');
-  const sum = await pg.textContent('#gsum');
-  check(/Try Riyeser free for 30 days/.test(sum) && /No card/.test(sum) && !/US\$/.test(sum), 'says: try Riyeser free for 30 days, no card (no prices or "due today")');
+  // 2 Jan 2027: the old price/trial box was left on the form with nothing in it (an empty grey bar above the button)
+  const empty = await pg.$$eval('#gf div, #gf p', (x) => x.filter((e) => { const r = e.getBoundingClientRect(); return r.height > 8 && !e.textContent.trim() && !e.querySelector('input, select, button, img, svg, i') && getComputedStyle(e).borderTopStyle !== 'none'; }).map((e) => e.id || e.className));
+  check(!empty.length && !/US\$|due today/i.test(await pg.textContent('#gf')), `no empty box on the form, and no prices or "due today" (${empty.join(', ')})`);
   // missing fields: one plain message each, the field focused
   await pg.click('button[type=submit]'); await pg.waitForSelector('#gerr .err');
   check(/full name/.test(await pg.textContent('#gerr')), 'a missing name says so');

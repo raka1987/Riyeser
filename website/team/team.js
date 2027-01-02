@@ -617,7 +617,6 @@
       ${up ? `<label class="f"><span>Country</span><select name="country" required autocomplete="country-name">${countryOptions(keep.country || guessCountry())}</select></label>` : ''}
       ${up ? `<label class="check terms"><input type="checkbox" name="terms" required${keep.terms ? ' checked' : ''}><span>I agree to the <a href="/terms.html" target="_blank" rel="noopener">terms of use</a> and <a href="/trust.html" target="_blank" rel="noopener">privacy policy</a>.</span></label>` : ''}
       <div id="gerr"></div>
-      ${up && !joining ? `<div class="gsum" id="gsum"></div>` : ''}
       <button class="btn p w" type="submit">${up ? (joining ? 'Create my account' : 'Create my free account') : mode === 'reset' ? 'Send the link' : 'Log in'}</button>
       ${up ? `<button type="button" class="btn w gcancel" id="gcancel">Cancel</button>` : ''}
       ${mode !== 'reset' && !join && !params.get('invite') ? `<div class="alt gjoin"><button type="button" class="linkbtn" id="gjoinbtn">Have a join code from a business?</button></div>
