@@ -79,3 +79,9 @@ Every problem an agent fixed: what it was, why it happened, the fix, and what to
 - Cause: website/build.mjs `planCard()` uses H3 because the product pages put it under an H2 "Pricing"; the pricing page put the same cards right under the H1.
 - Fix: a heading only screen readers see (`<h2 class="vh">Products and prices</h2>`, `.vh` in site-new.css); the page looks the same (screenshots identical). Test: team/test/heading-order-test.js.
 - Next time: when a shared card or block has its own heading, check every page that uses it has the level above it; run a11y-test.js and read past its failures for the old, deleted pages.
+
+## 2027-01-02 Create account: an empty grey bar above "Create my free account"
+- Problem: riyeser.com/account?signup (where every "Start free" button lands) showed an empty grey box between the terms tick box and "Create my free account".
+- Cause: the website clean-up (#204) deleted `signupPrice()` (it gave nothing while APPS_ON is off) but left its styled `<div class="gsum">` in website/team/team.js `gate()`.
+- Fix: the empty box is no longer drawn; no wording changed. Test: team/test/signup-test.js ("no empty box on the form").
+- Next time: after a clean-up deletes a function that fills a box, grep for the box's id/class too; many team/test files still stop at the deleted old home (`.hco`, `#lkshell`, `#cxhome`), so read their ok/FAIL lines, not just the exit code.
